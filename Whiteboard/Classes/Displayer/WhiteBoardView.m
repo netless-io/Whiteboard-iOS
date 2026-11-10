@@ -557,6 +557,9 @@ static id WhiteLifecycleFailure(NSString *message) {
     if ([method isEqualToString:@"sdk.documentNavigating"]) {
         [self whiteNavigationWillChange]; return @"{\"code\":0}";
     }
+    if ([method isEqualToString:@"sdk.initializationStateChange"] &&
+        (![scope[@"generation"] unsignedLongLongValue] ||
+         !([self.whiteState isEqualToString:@"joining"] || [self.whiteState isEqualToString:@"active"]))) return @"{\"code\":0}";
     if ([method isEqualToString:@"sdk.lifecycleState"]) {
         NSString *next = envelope[@"value"][@"state"];
         if ([next isEqualToString:@"blocked"] || ([next isEqualToString:@"idle"] && self.whiteCloseCompleted && !self.whiteCloseError)) self.whiteState = next;

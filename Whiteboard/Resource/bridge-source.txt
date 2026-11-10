@@ -1,0 +1,2 @@
+Whiteboard-bridge 7877f5ea2d7d2e0a41ad8e4418b8765f80896a2b
+Local verification build; tracked changes and unpublished source dependencies included. See build-source.json in parent directory.

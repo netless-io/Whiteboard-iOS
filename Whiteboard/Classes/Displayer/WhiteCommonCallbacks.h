@@ -11,6 +11,29 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/** Source-timed initialization state, T1-T5. */
+@interface WhiteInitializationStateChangeEvent : NSObject
+@property (nonatomic, assign, readonly) NSInteger schemaVersion;
+@property (nonatomic, copy, readonly, nullable) NSString *attemptId;
+@property (nonatomic, copy, readonly, nullable) NSString *eventId;
+@property (nonatomic, copy, readonly, nullable) NSString *stage;
+@property (nonatomic, copy, readonly, nullable) NSString *status;
+@property (nonatomic, copy, readonly, nullable) NSString *source;
+@property (nonatomic, copy, readonly, nullable) NSString *clockDomain;
+@property (nonatomic, copy, readonly, nullable) NSString *roomUUID;
+@property (nonatomic, copy, readonly, nullable) NSString *sdkVersion;
+@property (nonatomic, copy, readonly, nullable) NSString *appId;
+@property (nonatomic, copy, readonly, nullable) NSString *setupCause;
+@property (nonatomic, copy, readonly, nullable) NSString *initialSnapshotId;
+@property (nonatomic, copy, readonly, nullable) NSString *reasonCode;
+@property (nonatomic, assign, readonly) double sourceEpochMs;
+@property (nonatomic, assign, readonly) double sourceMonoMs;
+@property (nonatomic, assign, readonly) double nativeReceivedMonoMs;
+@property (nonatomic, strong, readonly, nullable) NSNumber *appGeneration;
+@property (nonatomic, strong, readonly, nullable) NSNumber *page;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dictionary;
+@end
+
 /** Optional constructor preparation only; does not indicate room readiness. */
 @interface WhitePreloadResult : NSObject
 @property (nonatomic, copy, readonly) NSString *state;
@@ -42,6 +65,9 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol WhiteCommonCallbackDelegate <NSObject>
 
 @optional
+
+/** Register before join; source events are independent of logger levels. */
+- (void)onInitializationStateChange:(WhiteInitializationStateChangeEvent *)event;
 
 /** Called once: success, or warn with a nonempty message. Does not gate joinRoom. */
 - (void)onPreloadStateChange:(WhitePreloadResult *)result;
@@ -160,6 +186,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak) id<WhiteSlideDelegate> slideDelegate;
 @property (nonatomic, weak) id<WhiteRoomCallbackDelegate> roomDelegate;
 
+- (NSString *)initializationStateChange:(NSDictionary *)info;
 - (NSString *)logger:(NSDictionary *)log;
 - (NSString *)unifiedPageStateChange:(NSDictionary *)info;
 
