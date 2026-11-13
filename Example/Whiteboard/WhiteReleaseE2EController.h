@@ -123,9 +123,9 @@ typedef void (^WhiteReleaseReply)(id);
     [self.backgroundEvents addObject:@{@"event":notification.name,@"at":@(NSDate.date.timeIntervalSince1970*1000),
                                       @"state":@(UIApplication.sharedApplication.applicationState)}];
 }
-- (void)onInitializationStateChange:(WhiteInitializationStateChangeEvent *)event {
+- (void)onRoomInitializationProgress:(WhiteRoomInitializationProgressEvent *)event {
     NSMutableDictionary *value=[NSMutableDictionary dictionary];
-    for (NSString *key in @[@"schemaVersion",@"attemptId",@"eventId",@"stage",@"status",@"source",@"clockDomain",@"roomUUID",@"sdkVersion",@"sourceEpochMs",@"sourceMonoMs",@"nativeReceivedMonoMs",@"appId",@"appGeneration",@"setupCause",@"initialSnapshotId",@"reasonCode",@"page"]) {
+    for (NSString *key in @[@"stage",@"status",@"roomUUID",@"timestamp",@"elapsedMs",@"nativeElapsedMs",@"appId",@"appGeneration",@"setupCause",@"initialSnapshotId",@"reasonCode",@"page"]) {
         id field=[event valueForKey:key]; if(field)value[key]=field;
     }
     [self.nativeEvents addObject:@{@"event":@"initialization",@"value":value,@"mainThread":@(NSThread.isMainThread)}];

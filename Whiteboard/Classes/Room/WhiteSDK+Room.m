@@ -79,6 +79,7 @@
     formatter.dateFormat = @"yyyy-MM-dd HH:mm:ss";
     nativeTags[@"traceId"] = NSUUID.UUID.UUIDString;
     nativeTags[@"time"] = [formatter stringFromDate:NSDate.date];
+    nativeTags[@"initializationStartMs"] = @((long long)([NSDate.date timeIntervalSince1970] * 1000));
     joinParameters[@"__nativeTags"] = nativeTags;
 
     [self.bridge whiteLogPreload:@"join_dispatch"];

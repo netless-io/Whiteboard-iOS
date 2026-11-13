@@ -8,33 +8,31 @@
 #import "WhiteCommonCallbacks.h"
 #import <math.h>
 
-@implementation WhiteInitializationStateChangeEvent
+@implementation WhiteRoomInitializationProgressEvent
 - (instancetype)initWithDictionary:(NSDictionary *)dictionary {
     if (![dictionary isKindOfClass:NSDictionary.class] ||
-        ![dictionary[@"schemaVersion"] isKindOfClass:NSNumber.class] || [dictionary[@"schemaVersion"] doubleValue] != 1 ||
-        ![dictionary[@"attemptId"] isKindOfClass:NSString.class] || ![dictionary[@"attemptId"] length] ||
-        ![dictionary[@"eventId"] isKindOfClass:NSString.class] || ![dictionary[@"eventId"] length] ||
-        ![dictionary[@"clockDomain"] isKindOfClass:NSString.class] || ![dictionary[@"clockDomain"] length] ||
-        ![dictionary[@"sourceEpochMs"] isKindOfClass:NSNumber.class] ||
-        ![dictionary[@"sourceMonoMs"] isKindOfClass:NSNumber.class] ||
-        !isfinite([dictionary[@"sourceEpochMs"] doubleValue]) || !isfinite([dictionary[@"sourceMonoMs"] doubleValue])) return nil;
+        ![dictionary[@"roomUUID"] isKindOfClass:NSString.class] || ![dictionary[@"roomUUID"] length] ||
+        ![@[@"joinRoom", @"windowManagerMount", @"appliancePluginInit", @"slideInit"] containsObject:dictionary[@"stage"]] ||
+        ![@[@"start", @"success", @"error"] containsObject:dictionary[@"status"]] ||
+        ([dictionary[@"status"] isEqual:@"start"] && ![dictionary[@"stage"] isEqual:@"joinRoom"])) return nil;
+    for (NSString *key in @[@"timestamp", @"elapsedMs", @"nativeElapsedMs"]) {
+        id value = dictionary[key];
+        if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID() ||
+            !isfinite([value doubleValue])) return nil;
+    }
+    if ([dictionary[@"elapsedMs"] doubleValue] < 0 ||
+        [dictionary[@"nativeElapsedMs"] doubleValue] < [dictionary[@"elapsedMs"] doubleValue]) return nil;
     if ((self = [super init])) {
-        _schemaVersion = 1;
-        _attemptId = [dictionary[@"attemptId"] isKindOfClass:NSString.class] ? [dictionary[@"attemptId"] copy] : nil;
-        _eventId = [dictionary[@"eventId"] isKindOfClass:NSString.class] ? [dictionary[@"eventId"] copy] : nil;
-        _stage = [dictionary[@"stage"] isKindOfClass:NSString.class] ? [dictionary[@"stage"] copy] : nil;
-        _status = [dictionary[@"status"] isKindOfClass:NSString.class] ? [dictionary[@"status"] copy] : nil;
-        _source = [dictionary[@"source"] isKindOfClass:NSString.class] ? [dictionary[@"source"] copy] : nil;
-        _clockDomain = [dictionary[@"clockDomain"] isKindOfClass:NSString.class] ? [dictionary[@"clockDomain"] copy] : nil;
-        _roomUUID = [dictionary[@"roomUUID"] isKindOfClass:NSString.class] ? [dictionary[@"roomUUID"] copy] : nil;
-        _sdkVersion = [dictionary[@"sdkVersion"] isKindOfClass:NSString.class] ? [dictionary[@"sdkVersion"] copy] : nil;
+        _roomUUID = [dictionary[@"roomUUID"] copy];
+        _stage = [dictionary[@"stage"] copy];
+        _status = [dictionary[@"status"] copy];
+        _timestamp = [dictionary[@"timestamp"] doubleValue];
+        _elapsedMs = [dictionary[@"elapsedMs"] doubleValue];
+        _nativeElapsedMs = [dictionary[@"nativeElapsedMs"] doubleValue];
         _appId = [dictionary[@"appId"] isKindOfClass:NSString.class] ? [dictionary[@"appId"] copy] : nil;
         _setupCause = [dictionary[@"setupCause"] isKindOfClass:NSString.class] ? [dictionary[@"setupCause"] copy] : nil;
         _initialSnapshotId = [dictionary[@"initialSnapshotId"] isKindOfClass:NSString.class] ? [dictionary[@"initialSnapshotId"] copy] : nil;
         _reasonCode = [dictionary[@"reasonCode"] isKindOfClass:NSString.class] ? [dictionary[@"reasonCode"] copy] : nil;
-        _sourceEpochMs = [dictionary[@"sourceEpochMs"] doubleValue];
-        _sourceMonoMs = [dictionary[@"sourceMonoMs"] doubleValue];
-        _nativeReceivedMonoMs = NSProcessInfo.processInfo.systemUptime * 1000;
         _appGeneration = [dictionary[@"appGeneration"] isKindOfClass:NSNumber.class] ? dictionary[@"appGeneration"] : nil;
         _page = [dictionary[@"page"] isKindOfClass:NSNumber.class] ? dictionary[@"page"] : nil;
     }
@@ -92,10 +90,10 @@
 #endif
 
 @implementation WhiteCommonCallbacks
-- (NSString *)initializationStateChange:(NSDictionary *)info {
-    WhiteInitializationStateChangeEvent *event = [[WhiteInitializationStateChangeEvent alloc] initWithDictionary:info];
-    if (event && [self.delegate respondsToSelector:@selector(onInitializationStateChange:)]) {
-        @try { [self.delegate onInitializationStateChange:event]; }
+- (NSString *)roomInitializationProgress:(NSDictionary *)info {
+    WhiteRoomInitializationProgressEvent *event = [[WhiteRoomInitializationProgressEvent alloc] initWithDictionary:info];
+    if (event && [self.delegate respondsToSelector:@selector(onRoomInitializationProgress:)]) {
+        @try { [self.delegate onRoomInitializationProgress:event]; }
         @catch (NSException *exception) { NSLog(@"WhiteSDK initialization callback failed"); }
     }
     return @"";
