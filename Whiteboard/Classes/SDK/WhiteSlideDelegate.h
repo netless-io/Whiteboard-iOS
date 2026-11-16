@@ -48,6 +48,7 @@ typedef void (^SlideUrlInterrupterCallback)(NSString * _Nullable result);
  */
 - (void)onSlideResourceMaxRetries:(NSString *)url error:(NSError *)error;
 
+/** 未识别的错误类型映射为 UNKNOWN；slideIndex 保留底层 0，缺失或无效时为 -1。 */
 - (void)onSlideError:(WhiteSlideErrorType)slideError errorMessage:(NSString *)errorMessage slideId:(NSString *)slideId slideIndex:(NSInteger)slideIndex;
 
 /**

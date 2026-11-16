@@ -256,13 +256,21 @@
         [[NSNotificationCenter defaultCenter] postNotificationName:@"Slide-Volume" object:nil userInfo:dict];
     }
     if (dict && [dict[@"type"] isEqualToString:@"@slide/_error_"]) {
-        WhiteSlideErrorType errorType = dict[@"errorType"];
+        id rawErrorType = dict[@"errorType"];
+        NSArray<WhiteSlideErrorType> *knownTypes = @[WhiteSlideErrorTypeResourceError,
+            WhiteSlideErrorTypeRuntimeError, WhiteSlideErrorTypeRuntimeWarn, WhiteSlideErrorTypeCanvasCrash];
+        WhiteSlideErrorType errorType = [rawErrorType isKindOfClass:NSString.class] && [knownTypes containsObject:rawErrorType]
+            ? rawErrorType : WhiteSlideErrorTypeCanvasUnknown;
         NSString* errorMsg = dict[@"errorMsg"];
         NSString* slideId = dict[@"slideId"];
         NSInteger slideIndex = -1;
         NSNumber* slideIndexNumber = dict[@"slideIndex"];
-        if (slideIndexNumber && [slideIndexNumber isKindOfClass:[NSNumber class]]) {
-            slideIndex = [slideIndexNumber integerValue];
+        if ([slideIndexNumber isKindOfClass:NSNumber.class] &&
+            CFGetTypeID((__bridge CFTypeRef)slideIndexNumber) != CFBooleanGetTypeID()) {
+            double value = slideIndexNumber.doubleValue;
+            if (isfinite(value) && value >= 0 && value <= INT32_MAX && value == floor(value)) {
+                slideIndex = (NSInteger)value;
+            }
         }
         if ([self.slideDelegate respondsToSelector:@selector(onSlideError:errorMessage:slideId:slideIndex:)]) {
             [self.slideDelegate onSlideError:errorType errorMessage:errorMsg slideId:slideId slideIndex:slideIndex];
