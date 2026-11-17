@@ -24,6 +24,15 @@ typedef NSString * WhiteSlideNavigationButtonMode NS_STRING_ENUM;
 extern WhiteSlideNavigationButtonMode const WhiteSlideNavigationButtonModePage;
 extern WhiteSlideNavigationButtonMode const WhiteSlideNavigationButtonModeStep;
 
+/** Fixed Slide frame in CSS pixels; unrelated to UIView points. */
+@interface WhiteSlideFixedFrameSize : WhiteObject
+@property (nonatomic, assign) double width;
+@property (nonatomic, assign) double height;
+- (instancetype)initWithWidth:(double)width height:(double)height;
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
+@end
+
 @interface WhiteSlideAppParams : WhiteObject
 
 /**
@@ -115,6 +124,63 @@ extern WhiteSlideNavigationButtonMode const WhiteSlideNavigationButtonModeStep;
  Slide 底部前后导航按钮的行为。未设置时由 Slide 使用按页切换。
  */
 @property (nonatomic, copy, nullable) WhiteSlideNavigationButtonMode navigationButtonMode;
+
+/** 缩放时同步调整分辨率，未设置沿用 Slide 默认 false。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *resize;
+
+/** 关闭 300ms 点击防抖，默认 false。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *disableClickDebounce;
+
+/** Slide 内置日志追踪，默认 false；不同于 Native 本地日志。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *enableTracking;
+
+/** 按 PPT 自动换片时间推进，默认 false。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *enableAutoForward;
+
+/** 抗锯齿，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *antialias;
+
+/** 自动降低 FPS，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *autoFPS;
+
+/** 自动调整分辨率，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *autoResolution;
+
+/** 旧版 NVIDIA 兼容选项，默认 false，上游已废弃。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *enableNvidiaDetect;
+
+/** Slide 音频播放选项，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *enableWebAudio;
+
+/** WebView IndexedDB 资源缓存，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *useLocalCache;
+
+/** 冻结时跳过动作，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *skipActionWhenFrozen;
+
+/** 仅 Slide 内容只读，默认 false；保留上游参数拼写。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *justSildeReadonly;
+
+/** 方向键导航，默认 true。 nil 使用上游默认；显式使用 @YES / @NO。 */
+@property (nonatomic, strong, nullable) NSNumber *enableHotKey;
+
+/** 切页截图分辨率等级，0~4。 nil 使用上游默认；取值 0…4。 */
+@property (nonatomic, strong, nullable) NSNumber *transitionResolutionLevel;
+
+/** 单 GIF 压缩数据大小上限（bytes），默认 64 MiB。 nil 使用上游默认；取值 1…9007199254740991。 */
+@property (nonatomic, strong, nullable) NSNumber *localGifMaxCompressedBytes;
+
+/** 单缓存页 GIF 估算工作集（bytes），非桌面默认 192 MiB。 nil 使用上游默认；取值 1…9007199254740991。 */
+@property (nonatomic, strong, nullable) NSNumber *localGifMaxWorkingSetBytes;
+
+/** 单次资源加载超时（ms），默认 15000。 nil 使用上游默认；取值 1…2147483647。 */
+@property (nonatomic, strong, nullable) NSNumber *resourceTimeout;
+
+/** 首屏等待阈值（ms），默认 5000；0 为立即触发阈值，lazy host 仍等真实就绪。 nil 使用上游默认；取值 0…2147483647。 */
+@property (nonatomic, strong, nullable) NSNumber *setupReadyTimeout;
+
+/** 固定渲染尺寸（CSS px）；nil 表示随容器。 */
+@property (nonatomic, strong, nullable) WhiteSlideFixedFrameSize *fixedFrameSize;
 
 @end
 

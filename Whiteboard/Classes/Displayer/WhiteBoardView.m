@@ -551,7 +551,17 @@ static id WhiteLifecycleFailure(NSString *message) {
 - (NSString *)call:(NSString *)method :(NSString *)arguments {
     if ([method hasPrefix:@"_dsb."]) return [super call:method :arguments];
     NSMutableDictionary *args = [[NSJSONSerialization JSONObjectWithData:[arguments dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingMutableContainers error:nil] mutableCopy];
-    NSDictionary *envelope = args[@"data"]; NSDictionary *scope = [envelope isKindOfClass:NSDictionary.class] ? envelope[@"scope"] : nil;
+    id payload = args[@"data"];
+    NSDictionary *envelope = [payload isKindOfClass:NSDictionary.class] ? payload : nil;
+    NSDictionary *scope = [envelope[@"scope"] isKindOfClass:NSDictionary.class] ? envelope[@"scope"] : nil;
+    // RTC and PCM retain their legacy flat payloads (including 0, null and sample arrays).
+    // They belong to the current WebView's active Room, rather than the scoped SDK event wire.
+    BOOL legacyAudio = ([method hasPrefix:@"rtc."] || [method hasPrefix:@"pcm."]) && !scope;
+    if (legacyAudio) {
+        if (self.whiteInvalid || !self.whiteDocument ||
+            !([self.whiteState isEqualToString:@"joining"] || [self.whiteState isEqualToString:@"active"])) return @"{\"code\":0}";
+        return [super call:method :arguments];
+    }
     if (self.whiteInvalid || ![scope[@"documentId"] isEqual:self.whiteDocument] ||
         ([scope[@"generation"] unsignedLongLongValue] && ![scope[@"generation"] isEqual:self.whiteGeneration])) return @"{\"code\":0}";
     if ([method isEqualToString:@"sdk.documentNavigating"]) {
