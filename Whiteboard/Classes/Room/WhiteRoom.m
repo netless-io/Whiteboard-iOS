@@ -13,12 +13,14 @@
 #import "WhiteObject.h"
 #import "WhiteDisplayerState+Private.h"
 #import "WhiteBoardView+Private.h"
+#import "WhiteCommonCallbacks.h"
 
 @interface WhiteRoom()<WKNavigationDelegate>
 @property (nonatomic, assign, readwrite) NSTimeInterval delay;
 @property (nonatomic, assign, readwrite) WhiteRoomPhase phase;
 @property (nonatomic, strong, readwrite) WhiteRoomState *state;
 @property (nonatomic, assign, readwrite) BOOL disconnectedBySelf;
+@property (nonatomic, assign) BOOL rendererTerminated;
 
 @end
 
@@ -617,15 +619,27 @@ static NSString * const RoomSyncNamespace = @"room.sync.%@";
 
 #pragma mark - WKNavigationDelegate
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-    if ([webView isKindOfClass:[WhiteBoardView class]]) {
-        [(WhiteBoardView *)webView logDebugViewStateWithReason:@"webViewWebContentProcessDidTerminate" force:YES];
-    }
-    [(WhiteBoardView *)webView whiteDestroy];
+    if (![webView isKindOfClass:WhiteBoardView.class]) return;
+    WhiteBoardView *board = (WhiteBoardView *)webView;
+    if (board.room != self || self.rendererTerminated) return;
+    self.rendererTerminated = YES;
+    // Capture this Room's delegates before teardown or a reentrant host rebuild.
+    id<WhiteRoomCallbackDelegate> roomDelegate = board.roomCallbacks.delegate;
+    id<WhiteCommonCallbackDelegate> commonDelegate = board.commonCallbacks.delegate;
+    BOOL phaseChanged = self.phase != WhiteRoomPhaseDisconnected;
+    NSError *error = [NSError errorWithDomain:WhiteConstErrorDomain code:-500 userInfo:@{NSLocalizedDescriptionKey: @"Renderer exited; local host has been destroyed"}];
     [self updatePhase:WhiteRoomPhaseDisconnected];
-    if ([((WhiteBoardView *)webView).commonCallbacks.delegate respondsToSelector:@selector(throwError:)]) {
-        [((WhiteBoardView *)webView).commonCallbacks.delegate throwError:[NSError errorWithDomain:WhiteConstErrorDomain code:-500 userInfo:@{NSLocalizedDescriptionKey: @"Renderer exited; local host has been destroyed"}]];
+    [board logDebugViewStateWithReason:@"webViewWebContentProcessDidTerminate" force:YES];
+    [board whiteDestroy];
+    if (phaseChanged && [roomDelegate respondsToSelector:@selector(firePhaseChanged:)]) {
+        [roomDelegate firePhaseChanged:WhiteRoomPhaseDisconnected];
     }
-
+    if ([roomDelegate respondsToSelector:@selector(fireDisconnectWithError:)]) {
+        [roomDelegate fireDisconnectWithError:error.localizedDescription];
+    }
+    if ([commonDelegate respondsToSelector:@selector(throwError:)]) {
+        [commonDelegate throwError:error];
+    }
 }
 
 #pragma mark - MainView

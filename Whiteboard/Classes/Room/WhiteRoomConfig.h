@@ -180,6 +180,12 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @property (nonatomic, strong, nullable) NSNumber *undoCacheScenesCount;
 
+/**
+ 可选上传队列配置，需要内嵌 Web SDK 支持 actionQueue。
+ 不设置时沿用默认上传行为。可传 enabled、fixedAllowanceMs、responseReserveMs 等 Web SDK 配置。
+ */
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *actionQueue;
+
 ///** 是否开启多窗口，默认为 NO，开启后，各种 API 会进行更改。正式版该 API 已经迁移到 WhiteSDKConfiguration 中 */
 //@property (nonatomic, assign) BOOL useMultiViews;
 
