@@ -1,5 +1,2 @@
-Whiteboard-bridge caed9c553df9a46d37ca93cbf127832c40173461
-white-web-sdk 2.16.64
-@netless/app-slide 0.2.111
-@netless/window-manager 1.0.30
-@netless/appliance-plugin 1.1.50
+Whiteboard-bridge 94e1deae66b2a3d61b57a9070d9f134486ea7b6a
+Production build from official master
