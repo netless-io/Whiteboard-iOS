@@ -2,7 +2,11 @@
 
 - Preserve legacy flat RTC/PCM callback payloads while a room is joining or active, so audio effect results and PCM sample arrays reach their Native delegates under lifecycle validation.
 - Expose all 34 serializable Slide AppOptions, adding 19 nullable options and a typed fixed CSS-pixel frame size; preserve omitted values, false and valid zero values.
-- Source API change only: the bundled app-slide remains 0.2.109. The eight PR #83 options require a future upstream package containing that PR and rebuilt embedded Bridge assets.
+
+## [2.16.151] - 2026-11-28
+
+- Embed Bridge 914f623 to restore standard WebSocket constructor state constants and avoid an unnecessary close-wait timeout after the old socket is already CLOSED.
+- Keep genuine CLOSING waits and existing reconnect/cleanup behavior; preserve Web SDK 2.16.63, WindowManager 1.0.29, Appliance Plugin 1.1.49 and app-slide 0.2.109.
 
 ## [2.16.150] - 2026-11-12
 

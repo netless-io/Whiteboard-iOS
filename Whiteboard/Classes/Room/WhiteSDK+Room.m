@@ -25,6 +25,7 @@
 
 - (void)joinRoomWithConfig:(WhiteRoomConfig *)config callbacks:(nullable id<WhiteRoomCallbackDelegate>)callbacks completionHandler:(void (^) (BOOL success, WhiteRoom * _Nullable room, NSError * _Nullable error))completionHandler
 {
+    NSNumber *initializationStartMs = @((long long)(NSDate.date.timeIntervalSince1970 * 1000));
     NSAssert([config.roomToken length] > 0 && [config.uuid length] > 0, NSLocalizedString(@"room uuid 和 token 不能为空", nil));
     
     if (!config.uuid.length || !config.roomToken.length || !config.uid.length) {
@@ -37,11 +38,11 @@
     [self.bridge whiteReplaceRoom:identity configuration:sdkParameters timeout:[parameters[@"timeout"] doubleValue] / 1000.0 bind:^{
         [self whiteBindCommonCallback];
     } start:^(NSNumber *generation) {
-        [self whiteJoinRoomAfterReplacement:parameters generation:generation callbacks:callbacks completionHandler:completionHandler];
+        [self whiteJoinRoomAfterReplacement:parameters generation:generation initializationStartMs:initializationStartMs callbacks:callbacks completionHandler:completionHandler];
     } failure:^(NSError *error) { if (completionHandler) completionHandler(NO, nil, error); }];
 }
 
-- (void)whiteJoinRoomAfterReplacement:(NSDictionary *)parameters generation:(NSNumber *)generation callbacks:(id<WhiteRoomCallbackDelegate>)callbacks completionHandler:(void (^)(BOOL, WhiteRoom *, NSError *))completionHandler {
+- (void)whiteJoinRoomAfterReplacement:(NSDictionary *)parameters generation:(NSNumber *)generation initializationStartMs:(NSNumber *)initializationStartMs callbacks:(id<WhiteRoomCallbackDelegate>)callbacks completionHandler:(void (^)(BOOL, WhiteRoom *, NSError *))completionHandler {
     if (![self.bridge whiteContinueJoin:generation cancellation:^(NSError *error) { if (completionHandler) completionHandler(NO, nil, error); }]) return;
     [self whiteObservePreload];
     WhiteBoardView *scopedBridge = [self.bridge whiteScopedBridge:generation];
@@ -68,8 +69,7 @@
     room.shouldCheckingRepeatSetWritable = false;
 #endif
 
-    // Match Android: capture T0 after SDK readiness, just before dispatching this join.
-    // Only enrich this attempt's JSON snapshot; never mutate the caller's config.
+    // Keep the public join entry time on this attempt's private JSON snapshot.
     NSMutableDictionary *joinParameters = [parameters mutableCopy];
     NSMutableDictionary *nativeTags = [parameters[@"__nativeTags"] isKindOfClass:NSDictionary.class]
         ? [parameters[@"__nativeTags"] mutableCopy] : [NSMutableDictionary dictionary];
@@ -79,7 +79,7 @@
     formatter.dateFormat = @"yyyy-MM-dd HH:mm:ss";
     nativeTags[@"traceId"] = NSUUID.UUID.UUIDString;
     nativeTags[@"time"] = [formatter stringFromDate:NSDate.date];
-    nativeTags[@"initializationStartMs"] = @((long long)([NSDate.date timeIntervalSince1970] * 1000));
+    nativeTags[@"initializationStartMs"] = initializationStartMs;
     joinParameters[@"__nativeTags"] = nativeTags;
 
     [self.bridge whiteLogPreload:@"join_dispatch"];

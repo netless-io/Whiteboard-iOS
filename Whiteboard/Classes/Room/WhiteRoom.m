@@ -621,7 +621,8 @@ static NSString * const RoomSyncNamespace = @"room.sync.%@";
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
     if (![webView isKindOfClass:WhiteBoardView.class]) return;
     WhiteBoardView *board = (WhiteBoardView *)webView;
-    if (board.room != self || self.rendererTerminated) return;
+    WhiteRoom *currentRoom = board.roomCallbacks.room ?: board.room;
+    if (currentRoom != self || self.rendererTerminated) return;
     self.rendererTerminated = YES;
     // Capture this Room's delegates before teardown or a reentrant host rebuild.
     id<WhiteRoomCallbackDelegate> roomDelegate = board.roomCallbacks.delegate;
