@@ -12,7 +12,7 @@
 
 typedef void (^WhiteReleaseReply)(id);
 
-@interface WhiteReleaseE2EController : UIViewController <WhiteCommonCallbackDelegate, WKScriptMessageHandler>
+@interface WhiteReleaseE2EController : UIViewController <WhiteCommonCallbackDelegate, WhiteRoomCallbackDelegate, WKScriptMessageHandler>
 @property(nonatomic,strong) WhiteBoardView *board;
 @property(nonatomic,strong) WhiteSDK *sdk;
 @property(nonatomic,strong) WhiteRoom *room;
@@ -63,7 +63,7 @@ typedef void (^WhiteReleaseReply)(id);
     [web.userContentController addScriptMessageHandler:self name:@"whiteReleaseEval"];
     // Record the real Native -> Bridge SDK JSON and allow a bounded transport fault.
     // The fault closes actual WebSockets; it does not fake a Room phase or ACK.
-    NSString *probe=@"(function(){var handler;window.__releaseNativeWire={};Object.defineProperty(window,'_handleMessageFromNative',{configurable:true,get:function(){return handler},set:function(fn){handler=function(info){if(info&&info.method==='sdk.newWhiteSdk'){try{var a=typeof info.data==='string'?JSON.parse(info.data):info.data;window.__releaseNativeWire.sdk=a;}catch(e){}}return fn.apply(this,arguments)}}});var Original=window.WebSocket,p=window.__releaseTransport={offline:false,sockets:[],events:[]};function Wrapped(url,protocols){var blocked=p.offline,s=protocols===undefined?new Original(blocked?'ws://127.0.0.1:1':url):new Original(blocked?'ws://127.0.0.1:1':url,protocols);p.sockets.push(s);p.events.push({blocked:blocked,at:Date.now()});return s;}Wrapped.prototype=Original.prototype;Object.setPrototypeOf(Wrapped,Original);for(var k in Original)try{Wrapped[k]=Original[k]}catch(e){}window.WebSocket=Wrapped;p.setOffline=function(v){p.offline=v;var count=0;p.sockets.forEach(function(s){if(v&&(s.readyState===0||s.readyState===1)){s.close(4000,'release transport fault');count++}});return count}})();";
+    NSString *probe=@"(function(){var handler;window.__releaseNativeWire={};Object.defineProperty(window,'_handleMessageFromNative',{configurable:true,get:function(){return handler},set:function(fn){handler=function(info){if(info&&info.method==='sdk.newWhiteSdk'){try{var a=typeof info.data==='string'?JSON.parse(info.data):info.data;window.__releaseNativeWire.sdk=a;}catch(e){}}return fn.apply(this,arguments)}}});var Original=window.WebSocket,p=window.__releaseTransport={offline:false,sockets:[],events:[]};function Wrapped(url,protocols){var blocked=p.offline,s=protocols===undefined?new Original(blocked?'wss://127.0.0.1:64321':url):new Original(blocked?'wss://127.0.0.1:64321':url,protocols);p.sockets.push(s);p.events.push({blocked:blocked,at:Date.now()});return s;}Wrapped.prototype=Original.prototype;Object.setPrototypeOf(Wrapped,Original);for(var k in Original)try{Wrapped[k]=Original[k]}catch(e){}window.WebSocket=Wrapped;p.setOffline=function(v){p.offline=v;var count=0;p.sockets.forEach(function(s){if(v&&(s.readyState===0||s.readyState===1)){s.close(4000,'release transport fault');count++}});return count}})();";
     [web.userContentController addUserScript:[[WKUserScript alloc] initWithSource:probe injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     self.board=[[WhiteBoardView alloc] initWithFrame:self.view.bounds configuration:web];
     self.board.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
@@ -123,12 +123,28 @@ typedef void (^WhiteReleaseReply)(id);
     [self.backgroundEvents addObject:@{@"event":notification.name,@"at":@(NSDate.date.timeIntervalSince1970*1000),
                                       @"state":@(UIApplication.sharedApplication.applicationState)}];
 }
+- (void)onRoomInitializationProgress:(WhiteRoomInitializationProgressEvent *)event {
+    NSMutableDictionary *value=[NSMutableDictionary dictionary];
+    for (NSString *key in @[@"stage",@"status",@"roomUUID",@"timestamp",@"elapsedMs",@"nativeElapsedMs",@"appId",@"appGeneration",@"setupCause",@"initialSnapshotId",@"reasonCode",@"page"]) {
+        id field=[event valueForKey:key]; if(field)value[key]=field;
+    }
+    [self.nativeEvents addObject:@{@"event":@"initialization",@"value":value,@"mainThread":@(NSThread.isMainThread)}];
+}
 - (void)onPreloadStateChange:(WhitePreloadResult *)result {
     self.preloadCount++;
     self.preloadResult=@{@"state":result.state ?: @"",@"message":result.message ?: @"",@"count":@(self.preloadCount)};
     [self.nativeEvents addObject:@{@"event":@"preload",@"result":self.preloadResult}];
 }
 - (void)sdkSetupFail:(NSError *)error { self.prepareError=error.localizedDescription; }
+- (void)firePhaseChanged:(WhiteRoomPhase)phase {
+    [self.nativeEvents addObject:@{@"event":@"roomPhase",@"phase":@(phase),@"at":@(NSDate.date.timeIntervalSince1970*1000)}];
+}
+- (void)fireDisconnectWithError:(NSString *)error {
+    [self.nativeEvents addObject:@{@"event":@"roomDisconnectError",@"error":error ?: @"",@"at":@(NSDate.date.timeIntervalSince1970*1000)}];
+}
+- (void)throwError:(NSError *)error {
+    [self.nativeEvents addObject:@{@"event":@"commonError",@"code":@(error.code),@"error":error.localizedDescription ?: @"",@"at":@(NSDate.date.timeIntervalSince1970*1000)}];
+}
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
     if (![message.body isKindOfClass:NSDictionary.class]) return;
     NSString *key=message.body[@"id"]; WhiteReleaseReply reply=self.pendingReplies[key];
@@ -148,6 +164,11 @@ typedef void (^WhiteReleaseReply)(id);
 - (NSDictionary *)releaseBoardFrame {
     CGRect frame=[self.board convertRect:self.board.bounds toView:nil];
     return @{@"x":@(frame.origin.x),@"y":@(frame.origin.y),@"width":@(frame.size.width),@"height":@(frame.size.height)};
+}
+- (NSDictionary *)releaseNativeLogInfo {
+    NSString *path = NSProcessInfo.processInfo.environment[@"WHITE_RELEASE_NATIVE_LOG"] ?: @"";
+    NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
+    return @{@"path":path, @"bytes":attributes[NSFileSize] ?: @0};
 }
 - (void)handleReleaseRequest:(NSDictionary *)request reply:(WhiteReleaseReply)reply {
     NSString *action=request[@"action"];
@@ -203,14 +224,21 @@ typedef void (^WhiteReleaseReply)(id);
     if([action isEqual:@"join"]){
         WhiteRoomConfig *params=[[WhiteRoomConfig alloc] initWithUUID:self.fixture[@"uuid"] roomToken:self.fixture[@"roomToken"] uid:request[@"uid"] ?: NSUUID.UUID.UUIDString];
         params.region=WhiteRegionCN;params.isWritable=YES;params.disableCameraTransform=NO;params.undoCacheScenesCount=@32;
+        params.timeout=@80;
+        if ([request[@"actionQueue"] isKindOfClass:NSDictionary.class]) params.actionQueue=request[@"actionQueue"];
         WhiteWindowParams *window=[WhiteWindowParams new];window.forceMaximized=YES;window.lazySetupInMaximizedMode=YES;window.maxCachedAppsInMaximizedMode=@4;
         window.originSize=[[WhiteWindowOriginSize alloc] initWithWidth:1280 height:720];params.windowParams=window;
         double start=NSDate.date.timeIntervalSince1970*1000;
-        [self.sdk joinRoomWithConfig:params callbacks:nil completionHandler:^(BOOL success,WhiteRoom *room,NSError *error){self.room=room;NSDictionary *event=@{@"event":@"join",@"success":@(success),@"start":@(start),@"end":@(NSDate.date.timeIntervalSince1970*1000)};[self.nativeEvents addObject:event];reply(error ? @{@"error":error.localizedDescription} : event);}];return;
+        [self.sdk joinRoomWithConfig:params callbacks:self completionHandler:^(BOOL success,WhiteRoom *room,NSError *error){self.room=room;NSDictionary *event=@{@"event":@"join",@"success":@(success),@"start":@(start),@"end":@(NSDate.date.timeIntervalSince1970*1000)};[self.nativeEvents addObject:event];reply(error ? @{@"error":error.localizedDescription} : event);}];return;
     }
     // Debug-only lifecycle fault matrix. Commands still use the public Native SDK.
     if([action isEqual:@"prepareSdk"]){[self.sdk prepareWithCompletionHandler:^(NSError *error){reply(error ? @{@"error":error.localizedDescription} : @{@"prepared":@YES});}];return;}
     if([action isEqual:@"disconnect"]){[self.room disconnect:^{reply(@{@"complete":@YES});}];return;}
+    if([action isEqual:@"setWritable"]){
+        [self.room setWritable:[request[@"writable"] boolValue] completionHandler:^(BOOL writable,NSError *error){
+            reply(error ? @{@"error":error.localizedDescription} : @{@"complete":@YES,@"writable":@(writable)});
+        }];return;
+    }
     if([action isEqual:@"lifecycleStatus"]){
         reply(@{@"invalid":[self.board valueForKey:@"whiteInvalid"],@"document":[self.board valueForKey:@"whiteDocument"] ?: NSNull.null,
           @"generation":[self.board valueForKey:@"whiteGeneration"],@"state":[self.board valueForKey:@"whiteState"]});return;
@@ -259,7 +287,7 @@ typedef void (^WhiteReleaseReply)(id);
         if(!remaining){reply(@[]);return;}
         [commands enumerateObjectsUsingBlock:^(NSDictionary *command,NSUInteger index,BOOL *stop){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,index*100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{[self.room dispatchDocsEvent:command[@"event"] options:[WhiteWindowDocsEventOptions _white_yy_modelWithDictionary:command[@"options"]] completionHandler:^(WhiteDispatchDocsEventResult *result){[results addObject:result.jsonDict ?: @{}];if(--remaining==0)reply(results);}];});}];return;
     }
-    if(!action.length || [action isEqual:@"status"]){UIWindow *window=self.board.window;reply(@{@"sdkVersion":WhiteSDK.version,@"prepared":@(self.prepared),@"prepareError":self.prepareError ?: NSNull.null,@"preload":self.preloadResult ?: NSNull.null,@"uiReady":@(self.uiReady),@"nativeConfiguration":self.nativeConfiguration ?: @{},@"events":self.nativeEvents,@"boardFrame":[self releaseBoardFrame],@"inputEnvironment":@{@"applicationState":@(UIApplication.sharedApplication.applicationState),@"ignoringInteractionEvents":@(UIApplication.sharedApplication.isIgnoringInteractionEvents),@"keyWindowClass":NSStringFromClass(UIApplication.sharedApplication.keyWindow.class) ?: @"nil",@"windowHidden":@(window.hidden),@"windowIsKey":@(window.isKeyWindow),@"windowWindowMatches":@(window.window==window),@"orientation":@(UIDevice.currentDevice.orientation),@"screen":NSStringFromCGRect(UIScreen.mainScreen.bounds)}});return;}
+    if(!action.length || [action isEqual:@"status"]){UIWindow *window=self.board.window;reply(@{@"nativeLog":[self releaseNativeLogInfo],@"sdkVersion":WhiteSDK.version,@"prepared":@(self.prepared),@"prepareError":self.prepareError ?: NSNull.null,@"preload":self.preloadResult ?: NSNull.null,@"uiReady":@(self.uiReady),@"nativeConfiguration":self.nativeConfiguration ?: @{},@"events":self.nativeEvents,@"boardFrame":[self releaseBoardFrame],@"inputEnvironment":@{@"applicationState":@(UIApplication.sharedApplication.applicationState),@"ignoringInteractionEvents":@(UIApplication.sharedApplication.isIgnoringInteractionEvents),@"keyWindowClass":NSStringFromClass(UIApplication.sharedApplication.keyWindow.class) ?: @"nil",@"windowHidden":@(window.hidden),@"windowIsKey":@(window.isKeyWindow),@"windowWindowMatches":@(window.window==window),@"orientation":@(UIDevice.currentDevice.orientation),@"screen":NSStringFromCGRect(UIScreen.mainScreen.bounds)}});return;}
     reply(@{@"error":@"Unknown release test command"});
 }
 - (void)startReleaseServer {

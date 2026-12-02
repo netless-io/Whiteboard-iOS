@@ -252,7 +252,7 @@
 
 - (void)recoverSlide:(NSString *)slideId
 {
-    NSString *js = [NSString stringWithFormat:@"window.postMessage({type: '@slide/_recover_', recoverBy: 'reloadCurrentPage', slideId: '%@'}, '*');", slideId];
+    NSString *js = [NSString stringWithFormat:@"window.postMessage({type: '@slide/_recover_', recoverBy: 'reloadCurrentPage', slideId: '%@', payload: {}}, '*');", slideId];
     [self.bridge evaluateJavaScript:js completionHandler:nil];
 }
 

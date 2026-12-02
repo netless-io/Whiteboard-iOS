@@ -11,6 +11,25 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/** Source-timed room initialization progress, T1-T5. */
+@interface WhiteRoomInitializationProgressEvent : NSObject
+@property (nonatomic, copy, readonly) NSString *roomUUID;
+@property (nonatomic, copy, readonly) NSString *stage;
+@property (nonatomic, copy, readonly) NSString *status;
+/** Unix milliseconds at the source milestone. */
+@property (nonatomic, assign, readonly) double timestamp;
+/** Milliseconds since this join's Web T1 / Native dispatch T0, respectively. */
+@property (nonatomic, assign, readonly) double elapsedMs;
+@property (nonatomic, assign, readonly) double nativeElapsedMs;
+@property (nonatomic, copy, readonly, nullable) NSString *appId;
+@property (nonatomic, copy, readonly, nullable) NSString *setupCause;
+@property (nonatomic, copy, readonly, nullable) NSString *initialSnapshotId;
+@property (nonatomic, copy, readonly, nullable) NSString *reasonCode;
+@property (nonatomic, strong, readonly, nullable) NSNumber *appGeneration;
+@property (nonatomic, strong, readonly, nullable) NSNumber *page;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dictionary;
+@end
+
 /** Optional constructor preparation only; does not indicate room readiness. */
 @interface WhitePreloadResult : NSObject
 @property (nonatomic, copy, readonly) NSString *state;
@@ -42,6 +61,9 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol WhiteCommonCallbackDelegate <NSObject>
 
 @optional
+
+/** Register before join; source events are independent of logger levels. */
+- (void)onRoomInitializationProgress:(WhiteRoomInitializationProgressEvent *)event;
 
 /** Called once: success, or warn with a nonempty message. Does not gate joinRoom. */
 - (void)onPreloadStateChange:(WhitePreloadResult *)result;
@@ -160,6 +182,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak) id<WhiteSlideDelegate> slideDelegate;
 @property (nonatomic, weak) id<WhiteRoomCallbackDelegate> roomDelegate;
 
+- (NSString *)roomInitializationProgress:(NSDictionary *)info;
 - (NSString *)logger:(NSDictionary *)log;
 - (NSString *)unifiedPageStateChange:(NSDictionary *)info;
 

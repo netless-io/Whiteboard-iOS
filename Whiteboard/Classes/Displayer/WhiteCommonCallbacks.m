@@ -6,6 +6,39 @@
 //
 
 #import "WhiteCommonCallbacks.h"
+#import <math.h>
+
+@implementation WhiteRoomInitializationProgressEvent
+- (instancetype)initWithDictionary:(NSDictionary *)dictionary {
+    if (![dictionary isKindOfClass:NSDictionary.class] ||
+        ![dictionary[@"roomUUID"] isKindOfClass:NSString.class] || ![dictionary[@"roomUUID"] length] ||
+        ![@[@"joinRoom", @"windowManagerMount", @"appliancePluginInit", @"slideInit"] containsObject:dictionary[@"stage"]] ||
+        ![@[@"start", @"success", @"error"] containsObject:dictionary[@"status"]] ||
+        ([dictionary[@"status"] isEqual:@"start"] && ![dictionary[@"stage"] isEqual:@"joinRoom"])) return nil;
+    for (NSString *key in @[@"timestamp", @"elapsedMs", @"nativeElapsedMs"]) {
+        id value = dictionary[key];
+        if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID() ||
+            !isfinite([value doubleValue])) return nil;
+    }
+    if ([dictionary[@"elapsedMs"] doubleValue] < 0 ||
+        [dictionary[@"nativeElapsedMs"] doubleValue] < [dictionary[@"elapsedMs"] doubleValue]) return nil;
+    if ((self = [super init])) {
+        _roomUUID = [dictionary[@"roomUUID"] copy];
+        _stage = [dictionary[@"stage"] copy];
+        _status = [dictionary[@"status"] copy];
+        _timestamp = [dictionary[@"timestamp"] doubleValue];
+        _elapsedMs = [dictionary[@"elapsedMs"] doubleValue];
+        _nativeElapsedMs = [dictionary[@"nativeElapsedMs"] doubleValue];
+        _appId = [dictionary[@"appId"] isKindOfClass:NSString.class] ? [dictionary[@"appId"] copy] : nil;
+        _setupCause = [dictionary[@"setupCause"] isKindOfClass:NSString.class] ? [dictionary[@"setupCause"] copy] : nil;
+        _initialSnapshotId = [dictionary[@"initialSnapshotId"] isKindOfClass:NSString.class] ? [dictionary[@"initialSnapshotId"] copy] : nil;
+        _reasonCode = [dictionary[@"reasonCode"] isKindOfClass:NSString.class] ? [dictionary[@"reasonCode"] copy] : nil;
+        _appGeneration = [dictionary[@"appGeneration"] isKindOfClass:NSNumber.class] ? dictionary[@"appGeneration"] : nil;
+        _page = [dictionary[@"page"] isKindOfClass:NSNumber.class] ? dictionary[@"page"] : nil;
+    }
+    return self;
+}
+@end
 
 @implementation WhitePreloadResult
 - (instancetype)initWithDictionary:(NSDictionary *)dictionary {
@@ -57,6 +90,15 @@
 #endif
 
 @implementation WhiteCommonCallbacks
+- (NSString *)roomInitializationProgress:(NSDictionary *)info {
+    WhiteRoomInitializationProgressEvent *event = [[WhiteRoomInitializationProgressEvent alloc] initWithDictionary:info];
+    if (event && [self.delegate respondsToSelector:@selector(onRoomInitializationProgress:)]) {
+        @try { [self.delegate onRoomInitializationProgress:event]; }
+        @catch (NSException *exception) { NSLog(@"WhiteSDK initialization callback failed"); }
+    }
+    return @"";
+}
+
 
 - (NSString *)unifiedPageStateChange:(NSDictionary *)info
 {
@@ -214,13 +256,23 @@
         [[NSNotificationCenter defaultCenter] postNotificationName:@"Slide-Volume" object:nil userInfo:dict];
     }
     if (dict && [dict[@"type"] isEqualToString:@"@slide/_error_"]) {
-        WhiteSlideErrorType errorType = dict[@"errorType"];
-        NSString* errorMsg = dict[@"errorMsg"];
-        NSString* slideId = dict[@"slideId"];
+        id rawErrorType = dict[@"errorType"];
+        NSArray<WhiteSlideErrorType> *knownTypes = @[WhiteSlideErrorTypeResourceError,
+            WhiteSlideErrorTypeRuntimeError, WhiteSlideErrorTypeRuntimeWarn, WhiteSlideErrorTypeCanvasCrash];
+        WhiteSlideErrorType errorType = [rawErrorType isKindOfClass:NSString.class] && [knownTypes containsObject:rawErrorType]
+            ? rawErrorType : WhiteSlideErrorTypeCanvasUnknown;
+        id rawErrorMsg = dict[@"errorMsg"];
+        id rawSlideId = dict[@"slideId"];
+        NSString *errorMsg = [rawErrorMsg isKindOfClass:NSString.class] ? rawErrorMsg : @"";
+        NSString *slideId = [rawSlideId isKindOfClass:NSString.class] ? rawSlideId : @"";
         NSInteger slideIndex = -1;
         NSNumber* slideIndexNumber = dict[@"slideIndex"];
-        if (slideIndexNumber && [slideIndexNumber isKindOfClass:[NSNumber class]]) {
-            slideIndex = [slideIndexNumber integerValue];
+        if ([slideIndexNumber isKindOfClass:NSNumber.class] &&
+            CFGetTypeID((__bridge CFTypeRef)slideIndexNumber) != CFBooleanGetTypeID()) {
+            double value = slideIndexNumber.doubleValue;
+            if (isfinite(value) && value >= 0 && value <= INT32_MAX && value == floor(value)) {
+                slideIndex = (NSInteger)value;
+            }
         }
         if ([self.slideDelegate respondsToSelector:@selector(onSlideError:errorMessage:slideId:slideIndex:)]) {
             [self.slideDelegate onSlideError:errorType errorMessage:errorMsg slideId:slideId slideIndex:slideIndex];

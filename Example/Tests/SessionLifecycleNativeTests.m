@@ -5,6 +5,8 @@
 #import "../../Whiteboard/Classes/Displayer/WhiteBoardView+Private.h"
 #import "../../Whiteboard/Classes/SDK/WhiteSDK+Private.h"
 #import "../../Whiteboard/Classes/Displayer/WhiteCommonCallbacks.h"
+#import "../../Whiteboard/Classes/Room/WhiteRoom+Private.h"
+#import "../../Whiteboard/Classes/Room/WhiteRoomCallbacks+Private.h"
 #if __has_include("SessionLifecycleConfig.local.h")
 #import "SessionLifecycleConfig.local.h"
 #else
@@ -511,7 +513,49 @@ static NSString * const SessionRoomToken = @"";
 @end
 @interface SessionLifecycleOwnerTests : XCTestCase
 @end
+
+@interface LifecycleRendererCounter : NSObject <WhiteRoomCallbackDelegate, WhiteCommonCallbackDelegate>
+@property NSMutableArray *events;
+@property (copy) void (^onPhase)(void);
+@end
+@implementation LifecycleRendererCounter
+- (instancetype)init { self=[super init]; if(self)self.events=[NSMutableArray array];return self; }
+- (void)firePhaseChanged:(WhiteRoomPhase)phase { [self.events addObject:@[@"phase",@(phase)]];if(self.onPhase)self.onPhase(); }
+- (void)fireDisconnectWithError:(NSString *)error { [self.events addObject:@[@"disconnect",error]]; }
+- (void)throwError:(NSError *)error { [self.events addObject:@[@"common",@(error.code)]]; }
+@end
+
 @implementation SessionLifecycleOwnerTests
+- (WhiteRoom *)rendererRoom:(LifecycleUnitBoard *)board delegate:(LifecycleRendererCounter *)delegate {
+    WhiteRoom *room=[[WhiteRoom alloc] initWithUuid:@"renderer-unit" bridge:board];
+    board.room=room;board.roomCallbacks=[WhiteRoomCallbacks new];board.roomCallbacks.room=room;board.roomCallbacks.delegate=delegate;
+    board.commonCallbacks=[WhiteCommonCallbacks new];board.commonCallbacks.delegate=delegate;
+    [room updatePhase:WhiteRoomPhaseConnected];return room;
+}
+- (void)testRendererTerminationNotifiesOnceAfterLocalTeardown {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];LifecycleRendererCounter *counter=[LifecycleRendererCounter new];
+    WhiteRoom *room=[self rendererRoom:board delegate:counter];
+    counter.onPhase=^{XCTAssertEqual(room.phase,WhiteRoomPhaseDisconnected);XCTAssertTrue([[board valueForKey:@"whiteInvalid"] boolValue]);};
+    [(id<WKNavigationDelegate>)room webViewWebContentProcessDidTerminate:board];
+    [(id<WKNavigationDelegate>)room webViewWebContentProcessDidTerminate:board];
+    XCTAssertEqual(counter.events.count,3);XCTAssertEqualObjects(counter.events[0],(@[@"phase",@(WhiteRoomPhaseDisconnected)]));
+    XCTAssertEqualObjects(counter.events[1],(@[@"disconnect",@"Renderer exited; local host has been destroyed"]));
+    XCTAssertEqualObjects(counter.events[2],(@[@"common",@-500]));counter.onPhase=nil;
+}
+- (void)testRendererTerminationKeepsCapturedDelegatesDuringReentry {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];LifecycleRendererCounter *old=[LifecycleRendererCounter new],*fresh=[LifecycleRendererCounter new];
+    WhiteRoom *room=[self rendererRoom:board delegate:old];
+    old.onPhase=^{board.roomCallbacks.delegate=fresh;board.commonCallbacks.delegate=fresh;};
+    [(id<WKNavigationDelegate>)room webViewWebContentProcessDidTerminate:board];
+    XCTAssertEqual(old.events.count,3);XCTAssertEqual(fresh.events.count,0);old.onPhase=nil;
+}
+- (void)testStaleRendererRoomCannotInvalidateReplacement {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];LifecycleRendererCounter *old=[LifecycleRendererCounter new],*fresh=[LifecycleRendererCounter new];
+    WhiteRoom *oldRoom=[self rendererRoom:board delegate:old];WhiteRoom *newRoom=[self rendererRoom:board delegate:fresh];
+    [(id<WKNavigationDelegate>)oldRoom webViewWebContentProcessDidTerminate:board];
+    XCTAssertEqual(newRoom.phase,WhiteRoomPhaseConnected);XCTAssertFalse([[board valueForKey:@"whiteInvalid"] boolValue]);
+    XCTAssertEqual(old.events.count,0);XCTAssertEqual(fresh.events.count,0);[board whiteDestroy];
+}
 - (void)assertViewReleased:(LifecycleUnitBoard * __weak *)view {
     NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:2];
     while (*view && deadline.timeIntervalSinceNow>0) {

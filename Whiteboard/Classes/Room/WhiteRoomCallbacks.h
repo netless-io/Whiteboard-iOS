@@ -58,6 +58,9 @@ typedef NS_ENUM(NSInteger, WhiteRoomPhase) {
 /**
  白板 SDK 与白板服务器连接中断回调。
 
+ WebContent 进程退出时也会触发，错误为 `Renderer exited; local host has been destroyed`。
+ 此时旧 WhiteBoardView 已失效，需创建新的 WhiteBoardView 和 WhiteSDK 后重新加入房间。
+
  @param error 错误信息。
  */
 - (void)fireDisconnectWithError:(NSString *)error;
