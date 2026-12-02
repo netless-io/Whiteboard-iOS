@@ -21,13 +21,15 @@ fixture = r'''
 @end
 @interface Listener : NSObject <WhiteSlideDelegate>
 @property (copy) NSString *type;
+@property (copy) NSString *message;
+@property (copy) NSString *identifier;
 @property NSInteger index;
 @property NSUInteger calls;
 @end
 @implementation Listener
 - (void)onSlideError:(WhiteSlideErrorType)type errorMessage:(NSString *)message slideId:(NSString *)identifier slideIndex:(NSInteger)index {
  self.type=type;self.index=index;self.calls++;
- NSCAssert([message isEqual:@"render failed"] && [identifier isEqual:@"slide-id"], @"other fields preserved");
+ self.message=message;self.identifier=identifier;
 }
 @end
 static void emit(WhiteCommonCallbacks *receiver, NSDictionary *input) {
@@ -53,7 +55,16 @@ int main(void) { @autoreleasepool {
  }
  [wire removeObjectForKey:@"errorType"];emit(receiver,wire);NSCAssert([listener.type isEqual:@"UNKNOWN"],@"missing type");
  NSCAssert(listener.calls==25,@"all JSON scenarios reached real dispatch");
- puts("PASS 25 production Objective-C Slide-error JSON scenarios");
+ NSCAssert([listener.message isEqual:@"render failed"] && [listener.identifier isEqual:@"slide-id"], @"valid text preserved");
+ for(id value in @[NSNull.null,@123,@YES,@[],@{}]) {
+  wire[@"errorMsg"]=value;wire[@"slideId"]=value;emit(receiver,wire);
+  NSCAssert([listener.message isEqual:@""] && [listener.identifier isEqual:@""],@"non-string values normalized");
+ }
+ [wire removeObjectForKey:@"errorMsg"];wire[@"slideId"]=@"slide-id";emit(receiver,wire);
+ NSCAssert([listener.message isEqual:@""] && [listener.identifier isEqual:@"slide-id"],@"missing error text normalized");
+ wire[@"errorMsg"]=@"render failed";[wire removeObjectForKey:@"slideId"];emit(receiver,wire);
+ NSCAssert([listener.message isEqual:@"render failed"] && [listener.identifier isEqual:@""],@"missing slide ID normalized");
+ puts("PASS 32 production Objective-C Slide-error JSON scenarios");
 }return 0;}
 '''.replace('BRANCH', branch)
 with tempfile.TemporaryDirectory(prefix='whiteboard-slide-error-') as directory:

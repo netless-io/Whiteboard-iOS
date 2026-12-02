@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Report WB-488 room initialization progress and expose per-room `actionQueue` configuration.
+- Normalize invalid Slide error types, indices and text fields at the Native callback boundary.
+- Resend the Slide current-page recovery message with its required payload.
+- Notify the current room when the WebContent process exits during room initialization.
+- Embed Bridge 94e1dea with Web SDK 2.16.64, WindowManager 1.0.30, Appliance Plugin 1.1.50 and app-slide 0.2.111.
+
 - Preserve legacy flat RTC/PCM callback payloads while a room is joining or active, so audio effect results and PCM sample arrays reach their Native delegates under lifecycle validation.
 - Expose all 34 serializable Slide AppOptions, adding 19 nullable options and a typed fixed CSS-pixel frame size; preserve omitted values, false and valid zero values.
 

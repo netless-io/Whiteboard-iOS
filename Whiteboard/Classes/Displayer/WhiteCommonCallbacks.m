@@ -261,8 +261,10 @@
             WhiteSlideErrorTypeRuntimeError, WhiteSlideErrorTypeRuntimeWarn, WhiteSlideErrorTypeCanvasCrash];
         WhiteSlideErrorType errorType = [rawErrorType isKindOfClass:NSString.class] && [knownTypes containsObject:rawErrorType]
             ? rawErrorType : WhiteSlideErrorTypeCanvasUnknown;
-        NSString* errorMsg = dict[@"errorMsg"];
-        NSString* slideId = dict[@"slideId"];
+        id rawErrorMsg = dict[@"errorMsg"];
+        id rawSlideId = dict[@"slideId"];
+        NSString *errorMsg = [rawErrorMsg isKindOfClass:NSString.class] ? rawErrorMsg : @"";
+        NSString *slideId = [rawSlideId isKindOfClass:NSString.class] ? rawSlideId : @"";
         NSInteger slideIndex = -1;
         NSNumber* slideIndexNumber = dict[@"slideIndex"];
         if ([slideIndexNumber isKindOfClass:NSNumber.class] &&
