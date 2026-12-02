@@ -188,6 +188,9 @@ NS_ASSUME_NONNULL_BEGIN
  * @param textContent 初始化文字的内容
  * @param completionHandler 返回该文字的标识符。失败时为空字符串，并通过 WhiteCommonCallbackDelegate.throwError 上报错误。
  */
+/** Insert a Markmap or Mermaid diagram in the focused view. */
+- (void)insertDiagram:(NSString *)kind source:(NSString *)source completionHandler:(void (^)(NSString * _Nullable diagramId))completionHandler;
+
 - (void)insertText:(CGFloat)x y:(CGFloat)y textContent:(NSString *)textContent completionHandler:(void (^) (NSString * textId))completionHandler;
 
 /**

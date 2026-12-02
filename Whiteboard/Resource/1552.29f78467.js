@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkwhiteboard_bridge=self.webpackChunkwhiteboard_bridge||[]).push([[1552],{81552:function(e,r,n){n.r(r),n.d(r,{TreemapModule:function(){return t.g},createTreemapServices:function(){return t.K}});var t=n(73222);n(14215)}}]);

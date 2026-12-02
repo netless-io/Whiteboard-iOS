@@ -412,6 +412,14 @@
 
 #pragma mark - Text API
 
+- (void)insertDiagram:(NSString *)kind source:(NSString *)source completionHandler:(void (^)(NSString * _Nullable))completionHandler
+{
+    [self.bridge callHandler:@"room.insertDiagram" arguments:@[kind, source, NSUUID.UUID.UUIDString] completionHandler:^(id value) {
+        BOOL failed = [self white_reportBridgeError:value];
+        if (completionHandler) completionHandler(!failed && [value isKindOfClass:NSString.class] ? value : nil);
+    }];
+}
+
 - (void)insertText:(CGFloat)x y:(CGFloat)y textContent:(NSString *)textContent completionHandler:(void (^)(NSString * _Nonnull))completionHandler {
     [self.bridge callHandler:@"room.insertText" arguments:@[@(x), @(y), textContent] completionHandler:^(id _Nullable value) {
         BOOL failed = [self white_reportBridgeError:value];

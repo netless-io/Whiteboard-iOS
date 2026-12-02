@@ -283,6 +283,8 @@ FOUNDATION_EXPORT WhiteSDKLoggerReportModeKey const WhiteSDKLoggerReportBan;
  仅启用教具功能；默认在入房后初始化，不触发预加载。
  */
 @property (nonatomic, assign) BOOL enableAppliancePlugin;
+/** Enable Markmap and Mermaid rendering for this Appliance room. */
+@property (nonatomic, assign) BOOL enableApplianceDiagrams;
 /** 显式提前准备教具探针及所需 Worker，默认 NO。仅 enableAppliancePlugin 同时为 YES 生效。
  mainThread 不准备 Worker；useSimple 省略或 YES 仅准备 Full Worker。 */
 @property (nonatomic, assign) BOOL enablePreLoadAppliancePlugin;

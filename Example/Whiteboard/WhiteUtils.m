@@ -53,7 +53,12 @@ static NSString *APIHost = @"https://api.netless.link/v5/";
     completionHandler(WhiteRoomUUID, WhiteRoomToken, nil);
     return;
 #endif
-    
+
+    [self createFreshRoomWithCompletionHandler:completionHandler];
+}
+
++ (void)createFreshRoomWithCompletionHandler:(void (^)(NSString *, NSString *, NSError *))completionHandler
+{
     [self createRoomWithResult:^(BOOL success, id  _Nullable response, NSError * _Nullable error) {
         if (success) {
             NSString *uuid = response[@"uuid"];

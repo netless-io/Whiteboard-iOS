@@ -48,6 +48,11 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 @property UILabel *status;
 @property NSMutableDictionary *evidence;
 @property BOOL joining;
+@property BOOL modeSelected;
+@property BOOL multiViews;
+@property BOOL appliance;
+@property NSString *modeTitle;
+@property UIStackView *roomTools;
 #if DEBUG
 @property NSTimer *networkTimer;
 @property NSString *networkCommandID;
@@ -55,7 +60,7 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 @end
 @implementation WhitePreloadDemoController
 - (void)viewDidLoad {
-    [super viewDidLoad];self.title=@"预加载候课";self.view.backgroundColor=UIColor.whiteColor;
+    [super viewDidLoad];self.title = self.modeTitle ?: @"预加载候课";self.view.backgroundColor=UIColor.whiteColor;
     self.evidence=[NSMutableDictionary dictionary];
     WKWebViewConfiguration *web=[WKWebViewConfiguration new];
     NSString *probe=@"(function(){var sdk;window.__preloadProbe={constructors:0,joins:0};Object.defineProperty(window,'sdk',{configurable:true,get:function(){return sdk},set:function(v){sdk=v;var p=window.__preloadProbe;p.constructors++;p.firstSdk=p.firstSdk||v;var join=v.joinRoom.bind(v);v.joinRoom=function(){p.joins++;p.sameSdk=p.firstSdk===v;return join.apply(v,arguments)}}})})();";
@@ -63,11 +68,25 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
     self.board=[[WhiteBoardView alloc] initWithFrame:self.view.bounds configuration:web];
     self.board.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:self.board];
-    UIStackView *overlay=[UIStackView new];overlay.axis=UILayoutConstraintAxisVertical;overlay.backgroundColor=UIColor.secondarySystemBackgroundColor;
+    UIStackView *overlay=[UIStackView new];overlay.axis=UILayoutConstraintAxisVertical;
+    if (@available(iOS 13.0, *)) {
+        overlay.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    } else {
+        overlay.backgroundColor = UIColor.whiteColor;
+    }
     self.status=[UILabel new];self.status.text=@"正在准备白板…";self.status.numberOfLines=0;
     self.enterButton=[UIButton buttonWithType:UIButtonTypeSystem];[self.enterButton setTitle:@"进入测试课堂" forState:UIControlStateNormal];self.enterButton.enabled=NO;self.enterButton.accessibilityIdentifier=@"preload.join";
     [self.enterButton addTarget:self action:@selector(enterClass) forControlEvents:UIControlEventTouchUpInside];
     [overlay addArrangedSubview:self.status];[overlay addArrangedSubview:self.enterButton];
+    self.roomTools = [UIStackView new];
+    self.roomTools.spacing = 12;
+    self.roomTools.hidden = YES;
+    if (self.modeSelected && self.multiViews) [self addRoomTool:@"Slide" action:@selector(insertSlide)];
+    if (self.modeSelected && self.appliance) {
+        [self addRoomTool:@"Markmap" action:@selector(insertMarkmap)];
+        [self addRoomTool:@"Mermaid" action:@selector(insertMermaid)];
+    }
+    if (self.roomTools.arrangedSubviews.count) [overlay addArrangedSubview:self.roomTools];
 #if DEBUG
     if([NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"]) {
         UIButton *leave=[UIButton buttonWithType:UIButtonTypeSystem];[leave setTitle:@"退出测试课堂" forState:UIControlStateNormal];leave.accessibilityIdentifier=@"preload.leave";
@@ -76,12 +95,18 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 #endif
     [self.view addSubview:overlay];overlay.translatesAutoresizingMaskIntoConstraints=NO;
     [NSLayoutConstraint activateConstraints:@[[overlay.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],[overlay.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[overlay.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
-    WhiteSdkConfiguration *config=[[WhiteSdkConfiguration alloc] initWithApp:[WhiteUtils appIdentifier]];config.useMultiViews=YES;config.enableAppliancePlugin=YES;
-    WhiteAppliancePluginOptions *appliance=[WhiteAppliancePluginOptions new];
-    appliance.extras=@{@"useWorker":@"auto",@"useSimple":@YES,@"allowImageBitmapFallback":@YES};
-    config.enablePreLoadAppliancePlugin=YES;
-    config.preloadBuiltinApps=@[@"Slide",@"Presentation"];
-    config.appliancePluginOptions=appliance;
+    WhiteSdkConfiguration *config = [[WhiteSdkConfiguration alloc] initWithApp:[WhiteUtils appIdentifier]];
+    config.useMultiViews = self.modeSelected ? self.multiViews : YES;
+    config.enableAppliancePlugin = self.modeSelected ? self.appliance : YES;
+    config.enableApplianceDiagrams = self.modeSelected && self.appliance;
+    config.enableModelPreload = self.modeSelected;
+    config.enablePreLoadAppliancePlugin = config.enableAppliancePlugin;
+    if (config.useMultiViews) config.preloadBuiltinApps = @[@"Slide", @"Presentation"];
+    if (config.enableAppliancePlugin) {
+        WhiteAppliancePluginOptions *appliance = [WhiteAppliancePluginOptions new];
+        appliance.extras = @{@"useWorker": @"auto", @"useSimple": @YES, @"allowImageBitmapFallback": @YES};
+        config.appliancePluginOptions = appliance;
+    }
     self.sdk=[[WhiteSDK alloc] initWithWhiteBoardView:self.board config:config commonCallbackDelegate:self];
     __weak typeof(self) weakSelf=self;
     // Optional base JS readiness only; onPreloadStateChange reports optional work separately.
@@ -147,17 +172,105 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
         NSLog(@"WHITE_PRELOAD_DEMO %@ %@",event,sample);if(completion)completion();
     }];
 }
-- (void)enterClass {
-    if(self.joining)return;self.joining=YES;self.enterButton.enabled=NO;self.status.text=@"正在进入课堂…";
-    if(!WhitePreloadRoomToken.length){self.status.text=@"请配置 WhitePreloadDemo.local.h";self.joining=NO;return;}
+- (void)addRoomTool:(NSString *)title action:(SEL)action
+{
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:title forState:UIControlStateNormal];
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [self.roomTools addArrangedSubview:button];
+}
+
+- (void)insertSlide
+{
+    WhiteAppParam *app = [WhiteAppParam createSlideApp:[@"/demo-slide/" stringByAppendingString:NSUUID.UUID.UUIDString]
+                                                taskId:@"9340e8e067bc11ec8f582b1b98453394"
+                                                   url:@"https://convertcdn.netless.link/dynamicConvert" title:@"Slide"];
+    __weak typeof(self) weakSelf = self;
+    [self.room addApp:app completionHandler:^(NSString *appId) {
+        weakSelf.status.text = appId ? @"课件已打开" : @"课件未打开";
+    }];
+}
+
+- (void)insertMarkmap
+{
+    __weak typeof(self) weakSelf = self;
+    [self.room insertDiagram:@"markmap" source:@"# 白板\n- 课程\n- 批注" completionHandler:^(NSString *diagramId) {
+        weakSelf.status.text = diagramId ? @"已插入 Markmap" : @"Markmap 插入失败";
+    }];
+}
+
+- (void)insertMermaid
+{
+    __weak typeof(self) weakSelf = self;
+    [self.room insertDiagram:@"mermaid" source:@"flowchart LR\nA[进入课堂] --> B[白板]" completionHandler:^(NSString *diagramId) {
+        weakSelf.status.text = diagramId ? @"已插入 Mermaid" : @"Mermaid 插入失败";
+    }];
+}
+
+- (void)enterClass
+{
+    if (self.joining) return;
+    self.joining = YES;
+    self.enterButton.enabled = NO;
+    self.status.text = @"正在进入课堂…";
+    if (self.modeSelected) {
+        __weak typeof(self) weakSelf = self;
+        [WhiteUtils createFreshRoomWithCompletionHandler:^(NSString *uuid, NSString *roomToken, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WhitePreloadDemoController *host = weakSelf;
+                if (!host || !host.view.window) return;
+                if (uuid.length && roomToken.length) {
+                    [host joinPreparedRoom:uuid token:roomToken];
+                } else {
+                    host.joining = NO;
+                    host.enterButton.enabled = YES;
+                    host.status.text = error.localizedDescription ?: @"创建 Demo 房间失败";
+                }
+            });
+        }];
+        return;
+    }
+    if (!WhitePreloadRoomToken.length) {
+        self.status.text = @"请配置 WhitePreloadDemo.local.h";
+        self.joining = NO;
+        self.enterButton.enabled = YES;
+        return;
+    }
+    [self joinPreparedRoom:WhitePreloadRoomUUID token:WhitePreloadRoomToken];
+}
+
+- (void)joinPreparedRoom:(NSString *)uuid token:(NSString *)token
+{
     [self record:@"join_entry" completion:^{
-        WhiteRoomConfig *config=[[WhiteRoomConfig alloc] initWithUUID:WhitePreloadRoomUUID roomToken:WhitePreloadRoomToken uid:[@"ios-preload-" stringByAppendingString:NSUUID.UUID.UUIDString]];
-        config.region=WhiteRegionCN;config.isWritable=NO;config.windowParams=[WhiteWindowParams new];
-        [self.sdk joinRoomWithConfig:config callbacks:nil completionHandler:^(BOOL success,WhiteRoom *room,NSError *error){
-            self.room=room;if(!success){self.joining=NO;self.enterButton.enabled=YES;}self.status.text=success?@"已进入课堂":error.localizedDescription;
-            [self record:success?@"room_ready":@"join_error" completion:^{
-                if(success&&[NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-probe"] && ![NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"])
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{[self.sdk leaveRoomWithCompletionHandler:^(NSError *e){[self record:e?@"leave_error":@"left" completion:nil];}];});
+        if (!self.view.window) return;
+        WhiteRoomConfig *config = [[WhiteRoomConfig alloc] initWithUUID:uuid roomToken:token uid:[@"ios-preload-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+        config.region = WhiteRegionCN;
+        config.isWritable = self.modeSelected;
+        if (!self.modeSelected || self.multiViews) {
+            WhiteWindowParams *window = [WhiteWindowParams new];
+            window.forceMaximized = self.modeSelected;
+            window.lazySetupInMaximizedMode = self.modeSelected;
+            if (self.modeSelected) window.maxCachedAppsInMaximizedMode = @1;
+            config.windowParams = window;
+        }
+        [self.sdk joinRoomWithConfig:config callbacks:nil completionHandler:^(BOOL success, WhiteRoom *room, NSError *error) {
+            self.room = room;
+            self.roomTools.hidden = !success;
+            if (!success) {
+                self.joining = NO;
+                self.enterButton.enabled = YES;
+            }
+            self.enterButton.hidden = success;
+            self.status.text = success ? @"已进入课堂" : error.localizedDescription;
+            [self record:success ? @"room_ready" : @"join_error" completion:^{
+                if (success && [NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-probe"] &&
+                    ![NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"]) {
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                        [self.sdk leaveRoomWithCompletionHandler:^(NSError *error) {
+                            [self record:error ? @"leave_error" : @"left" completion:nil];
+                        }];
+                    });
+                }
             }];
         }];
     }];
@@ -224,16 +337,17 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    UIButton *joinBtn = [self createButtonWithTitle:NSLocalizedString(@"加入多窗口房间(AppliancePlugin)", nil)];
-    [joinBtn addTarget:self action:@selector(joinAppliancePluginWindowRoom:) forControlEvents:UIControlEventTouchUpInside];
+    NSArray<NSString *> *titles = @[@"单白板 · 关闭 Appliance", @"单白板 · 开启 Appliance",
+                                    @"多窗口 · 关闭 Appliance", @"多窗口 · 开启 Appliance"];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    [titles enumerateObjectsUsingBlock:^(NSString *title, NSUInteger index, BOOL *stop) {
+        UIButton *button = [self createButtonWithTitle:title];
+        button.tag = index;
+        [button addTarget:self action:@selector(joinSelectedMode:) forControlEvents:UIControlEventTouchUpInside];
+        [buttons addObject:button];
+    }];
 
-    UIButton *imageBitmapBtn = [self createButtonWithTitle:NSLocalizedString(@"加入多窗口房间(AppliancePlugin + ImageBitmap)", nil)];
-    [imageBitmapBtn addTarget:self action:@selector(joinAppliancePluginImageBitmapRoom:) forControlEvents:UIControlEventTouchUpInside];
-
-    UIButton *preloadBtn=[self createButtonWithTitle:@"预加载候课 → 进入课堂"];
-    [preloadBtn addTarget:self action:@selector(joinPreloadDemo) forControlEvents:UIControlEventTouchUpInside];
-
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[joinBtn, imageBitmapBtn, preloadBtn]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:buttons];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 18;
     stack.alignment = UIStackViewAlignmentCenter;
@@ -256,6 +370,15 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 #if DEBUG
 - (void)joinLaunchBenchmark { [self.navigationController pushViewController:[WhiteLaunchPreloadViewController new] animated:YES]; }
 #endif
+- (void)joinSelectedMode:(UIButton *)button
+{
+    WhitePreloadDemoController *controller = [WhitePreloadDemoController new];
+    controller.modeSelected = YES;
+    controller.multiViews = button.tag >= 2;
+    controller.appliance = button.tag % 2 == 1;
+    controller.modeTitle = [button titleForState:UIControlStateNormal];
+    [self.navigationController pushViewController:controller animated:YES];
+}
 - (void)joinPreloadDemo { [self.navigationController pushViewController:[WhitePreloadDemoController new] animated:YES]; }
 - (void)joinAppliancePluginWindowRoom:(UIButton *)sender {
     WhiteAppliancePluginViewController *vc = [[WhiteAppliancePluginViewController alloc] init];
