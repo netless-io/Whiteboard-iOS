@@ -1,4 +1,4 @@
-## Unreleased
+## [2.16.152] - 2026-12-02
 
 - Report WB-488 room initialization progress and expose per-room `actionQueue` configuration.
 - Normalize invalid Slide error types, indices and text fields at the Native callback boundary.
