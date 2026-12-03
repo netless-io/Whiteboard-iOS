@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSString *)sdkToken;
 
 + (void)createRoomWithCompletionHandler:(void (^) (NSString * _Nullable uuid, NSString * _Nullable roomToken, NSError * _Nullable error))completionHandler;
++ (void)createFreshRoomWithCompletionHandler:(void (^)(NSString * _Nullable uuid, NSString * _Nullable roomToken, NSError * _Nullable error))completionHandler;
 
 + (void)getRoomTokenWithUuid:(NSString *)uuid completionHandler:(void (^)(NSString * _Nullable roomToken, NSError * _Nullable error))completionHandler;
 

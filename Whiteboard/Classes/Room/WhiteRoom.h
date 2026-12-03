@@ -197,6 +197,15 @@ NS_ASSUME_NONNULL_BEGIN
  */
 - (void)updateText:(NSString *)textId textContent:(NSString *)textContent;
 
+/**
+ 在当前聚焦的视图中插入图表。请在 SDK 配置中同时开启 `enableAppliancePlugin` 和 `enableApplianceDiagrams`。
+
+ @param kind 图表类型，使用 `@"markmap"` 或 `@"mermaid"`。
+ @param source 对应类型的图表源码。
+ @param completionHandler 可选。成功时返回图表标识符。失败时返回 `nil`，并通过 `WhiteCommonCallbackDelegate.throwError` 上报错误。
+ */
+- (void)insertDiagram:(NSString *)kind source:(NSString *)source completionHandler:(void (^ _Nullable)(NSString * _Nullable diagramId))completionHandler;
+
 #pragma mark - Image API
 
 /**

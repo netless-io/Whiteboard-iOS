@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkwhiteboard_bridge=self.webpackChunkwhiteboard_bridge||[]).push([[6384],{66384:function(e,r,t){t.r(r),t.d(r,{PacketModule:function(){return c.$},createPacketServices:function(){return c.g}});var c=t(15163);t(14215)}}]);

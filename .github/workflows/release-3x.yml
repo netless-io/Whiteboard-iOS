@@ -1,0 +1,23 @@
+name: iOS 3.x
+on:
+  pull_request:
+    branches: [release/3.x]
+  push:
+    branches: [release/3.x]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test-room-initialization-progress.py
+      - run: python3 scripts/test-slide-error-contract.py
+      - run: pod install
+        working-directory: Example
+      - run: >
+          xcodebuild -workspace Example/Whiteboard.xcworkspace -scheme Whiteboard-Example
+          -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

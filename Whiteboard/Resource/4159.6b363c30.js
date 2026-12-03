@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkwhiteboard_bridge=self.webpackChunkwhiteboard_bridge||[]).push([[4159],{64159:function(e,r,t){t.r(r),t.d(r,{GitGraphModule:function(){return i.n},createGitGraphServices:function(){return i.z}});var i=t(62820);t(14215)}}]);

@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkwhiteboard_bridge=self.webpackChunkwhiteboard_bridge||[]).push([[9874],{99874:function(e,r,t){t.r(r),t.d(r,{ArchitectureModule:function(){return c.s},createArchitectureServices:function(){return c.i}});var c=t(14070);t(14215)}}]);
