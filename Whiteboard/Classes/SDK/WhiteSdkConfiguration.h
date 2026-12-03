@@ -142,7 +142,8 @@ FOUNDATION_EXPORT WhiteSDKLoggerReportModeKey const WhiteSDKLoggerReportBan;
 
 /**
  构造 WhiteSDK 时后台预加载的 App 类。nil 或 @[] 关闭；只有显式非空列表才开启。
- 可选值（大小写固定）：@"Slide"、@"Presentation"、@"MediaPlayer"、@"DocsViewer"。
+ 可选值（大小写固定）包括 @"Slide"、@"Presentation"、@"Plyr"、@"Quill" 和 @"LittleBoard"。
+ 旧值 @"MediaPlayer" 映射为 @"Plyr"，@"DocsViewer" 映射为 @"Presentation"。
  仅准备 App 类，不创建实例或加载课件内容；独立于 enableModelPreload。
  */
 @property (nonatomic, copy, nullable) NSArray<NSString *> *preloadBuiltinApps;

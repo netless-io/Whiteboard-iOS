@@ -412,11 +412,21 @@
 
 #pragma mark - Text API
 
-- (void)insertDiagram:(NSString *)kind source:(NSString *)source completionHandler:(void (^)(NSString * _Nullable))completionHandler
+- (void)insertDiagram:(NSString *)kind source:(NSString *)source completionHandler:(void (^ _Nullable)(NSString * _Nullable))completionHandler
 {
-    [self.bridge callHandler:@"room.insertDiagram" arguments:@[kind, source, NSUUID.UUID.UUIDString] completionHandler:^(id value) {
+    if (!kind || !source) {
+        [self white_reportBridgeError:@{@"__error": @{@"message": @"Diagram kind and source are required"}}];
+        if (completionHandler) completionHandler(nil);
+        return;
+    }
+
+    [self.bridge callHandler:@"room.insertDiagram" arguments:@[kind, source, NSUUID.UUID.UUIDString] completionHandler:^(id _Nullable value) {
         BOOL failed = [self white_reportBridgeError:value];
-        if (completionHandler) completionHandler(!failed && [value isKindOfClass:NSString.class] ? value : nil);
+        if (!failed && (![value isKindOfClass:NSString.class] || ![value length])) {
+            [self white_reportBridgeError:@{@"__error": @{@"message": @"Expected a nonempty string diagram identifier"}}];
+            failed = YES;
+        }
+        if (completionHandler) completionHandler(failed ? nil : value);
     }];
 }
 

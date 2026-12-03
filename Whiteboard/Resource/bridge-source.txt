@@ -1,3 +1,3 @@
-Whiteboard-bridge 10f781c7210b085b63c68c0bc0b7414be07c863b
+Whiteboard-bridge 8363c3893d72e79f30539ebfbd5a37ac1bb412b2
 Production build for the White SDK 3.x integration
 White Web SDK 3.0.0-beta.0

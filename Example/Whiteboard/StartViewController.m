@@ -45,9 +45,13 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 @property WhiteSDK *sdk;
 @property WhiteRoom *room;
 @property UIButton *enterButton;
+@property UIButton *leaveButton;
 @property UILabel *status;
 @property NSMutableDictionary *evidence;
 @property BOOL joining;
+@property BOOL leaving;
+@property BOOL exited;
+@property NSUInteger demoGeneration;
 @property BOOL modeSelected;
 @property BOOL multiViews;
 @property BOOL appliance;
@@ -87,12 +91,18 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
         [self addRoomTool:@"Mermaid" action:@selector(insertMermaid)];
     }
     if (self.roomTools.arrangedSubviews.count) [overlay addArrangedSubview:self.roomTools];
+    BOOL networkProbe = NO;
 #if DEBUG
-    if([NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"]) {
-        UIButton *leave=[UIButton buttonWithType:UIButtonTypeSystem];[leave setTitle:@"退出测试课堂" forState:UIControlStateNormal];leave.accessibilityIdentifier=@"preload.leave";
-        [leave addTarget:self action:@selector(leaveTestClass) forControlEvents:UIControlEventTouchUpInside];[overlay addArrangedSubview:leave];
-    }
+    networkProbe = [NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"];
 #endif
+    if (self.modeSelected || networkProbe) {
+        self.leaveButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        [self.leaveButton setTitle:@"退出房间" forState:UIControlStateNormal];
+        self.leaveButton.accessibilityIdentifier = @"preload.leave";
+        self.leaveButton.hidden = !networkProbe;
+        [self.leaveButton addTarget:self action:@selector(leaveTestClass) forControlEvents:UIControlEventTouchUpInside];
+        [overlay addArrangedSubview:self.leaveButton];
+    }
     [self.view addSubview:overlay];overlay.translatesAutoresizingMaskIntoConstraints=NO;
     [NSLayoutConstraint activateConstraints:@[[overlay.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],[overlay.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[overlay.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
     WhiteSdkConfiguration *config = [[WhiteSdkConfiguration alloc] initWithApp:[WhiteUtils appIdentifier]];
@@ -112,7 +122,7 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
     // Optional base JS readiness only; onPreloadStateChange reports optional work separately.
     // Neither callback proves drawing readiness: wait for room and input initialization before drawing.
     [self.sdk prepareWithCompletionHandler:^(NSError *error){
-        WhitePreloadDemoController *host=weakSelf;if(!host)return;
+        WhitePreloadDemoController *host=weakSelf;if(!host || host.exited)return;
         host.status.text=error ? error.localizedDescription : @"白板已准备，等待进入课堂";
         if(error){[host record:@"prepare_error" completion:nil];return;}
         host.enterButton.enabled=YES;
@@ -122,19 +132,38 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
         }];
     }];
 #if DEBUG
-    if([NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"]) {
+    if (networkProbe) {
         self.networkTimer=[NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(networkTick) userInfo:nil repeats:YES];
     }
 #endif
 }
-#if DEBUG
-// USB file commands drive the real Native SDK while data traffic is unavailable.
-- (void)leaveTestClass {
-    [self.sdk leaveRoomWithCompletionHandler:^(NSError *error){
-        self.joining=NO;self.room=nil;self.enterButton.enabled=YES;self.status.text=@"白板已准备，等待进入课堂";
-        [self record:error?@"leave_error":@"left" completion:nil];
+- (void)leaveTestClass
+{
+    if (self.leaving || self.exited) return;
+    self.leaving = YES;
+    self.joining = NO;
+    self.room = nil;
+    NSUInteger generation = ++self.demoGeneration;
+    self.roomTools.hidden = YES;
+    self.leaveButton.enabled = NO;
+    self.enterButton.enabled = NO;
+    self.status.text = @"正在退出房间…";
+    __weak typeof(self) weakSelf = self;
+    [self.sdk leaveRoomWithCompletionHandler:^(NSError *error) {
+        WhitePreloadDemoController *host = weakSelf;
+        if (!host || host.exited || host.demoGeneration != generation) return;
+        host.leaving = NO;
+        host.enterButton.hidden = NO;
+        host.enterButton.enabled = YES;
+        host.leaveButton.hidden = host.modeSelected;
+        host.leaveButton.enabled = YES;
+        host.status.text = error.localizedDescription ?: @"白板已准备，等待进入课堂";
+        [host record:error ? @"leave_error" : @"left" completion:nil];
     }];
 }
+
+#if DEBUG
+// USB file commands drive the real Native SDK while data traffic is unavailable.
 - (void)networkTick {
     NSString *documents=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject;
     NSData *data=[NSData dataWithContentsOfFile:[documents stringByAppendingPathComponent:@"white-preload-command.json"]];
@@ -142,10 +171,7 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
     if(command[@"id"] && ![self.networkCommandID isEqual:command[@"id"]]) {
         self.networkCommandID=command[@"id"];
         if([command[@"action"] isEqual:@"join"]) [self enterClass];
-        if([command[@"action"] isEqual:@"leave"]) [self.sdk leaveRoomWithCompletionHandler:^(NSError *error){
-            self.joining=NO;self.room=nil;self.enterButton.enabled=YES;
-            [self record:error?@"leave_error":@"left" completion:nil];
-        }];
+        if ([command[@"action"] isEqual:@"leave"]) [self leaveTestClass];
     }
     NSString *js=@"(function(){var p=window.__preloadProbe;if(!p)return {};var w=window.__whitePreparation;var urls=w&&w.workerUrls;if(urls&&urls.fullWorkerUrl&&!p.firstBlob)p.firstBlob=urls.fullWorkerUrl;if(window.room&&!p.firstRoom)p.firstRoom=window.room;if(!p.canaryPending){p.canaryPending=true;var x=new XMLHttpRequest();x.open('GET','https://api-cn-hz.netless.link/v5/configs/regions?networkProbe='+Date.now());x.timeout=2500;var done=function(ok){p.canary={ok:ok,status:x.status,time:Date.now()};p.canaryPending=false};x.onload=function(){done(x.status>0)};x.onerror=function(){done(false)};x.ontimeout=function(){done(false)};x.send()}return {constructors:p.constructors,joins:p.joins,sameSdk:window.sdk===p.firstSdk,sameBlob:!!p.firstBlob&&!!urls&&urls.fullWorkerUrl===p.firstBlob,sameRoom:!!window.room&&window.room===p.firstRoom,roomPresent:!!window.room,managerPresent:!!window.manager,phase:window.room&&window.room.phase,online:navigator.onLine,canary:p.canary,resources:w,content:{fixture:window.room&&window.room.state.globalState.preloadNetworkFixture,apps:window.manager&&window.manager.apps,titleVisible:document.body.innerText.indexOf('Preload Network Slide')>=0,canvases:document.querySelectorAll('canvas').length,noteData:window.appliancePlugin&&window.appliancePlugin.currentManager&&JSON.stringify(window.appliancePlugin.currentManager.collector.storage)}}})()";
     [self.board evaluateJavaScript:js completionHandler:^(id value,NSError *error){
@@ -164,11 +190,14 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 - (void)logger:(NSDictionary *)dict { if(dict[@"WhitePreload"]) NSLog(@"WHITE_PRELOAD_EVENT %@",dict[@"WhitePreload"]); }
 - (void)record:(NSString *)event completion:(void (^)(void))completion {
     NSDictionary *native=self.sdk.preparationInfo;
+    __weak typeof(self) weakSelf = self;
     [self.board evaluateJavaScript:@"(function(){var p=window.__preloadProbe;return {constructors:p.constructors,joins:p.joins,sameSdk:!!p.sameSdk,roomPresent:!!window.room,phase:window.room&&window.room.phase,managerPresent:!!window.manager,resources:window.__whitePreparation}})()" completionHandler:^(id value,NSError *error){
+        WhitePreloadDemoController *host = weakSelf;
+        if (!host || host.exited) return;
         NSDictionary *sample=@{@"native":native,@"js":value?:@{},@"uptimeMs":@(NSProcessInfo.processInfo.systemUptime*1000)};
-        self.evidence[event]=sample;
+        host.evidence[event]=sample;
         NSString *path=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"white-preload-demo.json"];
-        [[NSJSONSerialization dataWithJSONObject:self.evidence options:NSJSONWritingPrettyPrinted error:nil] writeToFile:path atomically:YES];
+        [[NSJSONSerialization dataWithJSONObject:host.evidence options:NSJSONWritingPrettyPrinted error:nil] writeToFile:path atomically:YES];
         NSLog(@"WHITE_PRELOAD_DEMO %@ %@",event,sample);if(completion)completion();
     }];
 }
@@ -209,7 +238,8 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 
 - (void)enterClass
 {
-    if (self.joining) return;
+    if (self.joining || self.leaving || self.exited || !self.view.window) return;
+    NSUInteger generation = ++self.demoGeneration;
     self.joining = YES;
     self.enterButton.enabled = NO;
     self.status.text = @"正在进入课堂…";
@@ -218,7 +248,7 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
         [WhiteUtils createFreshRoomWithCompletionHandler:^(NSString *uuid, NSString *roomToken, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 WhitePreloadDemoController *host = weakSelf;
-                if (!host || !host.view.window) return;
+                if (!host || host.exited || host.demoGeneration != generation || !host.view.window) return;
                 if (uuid.length && roomToken.length) {
                     [host joinPreparedRoom:uuid token:roomToken];
                 } else {
@@ -241,34 +271,44 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 
 - (void)joinPreparedRoom:(NSString *)uuid token:(NSString *)token
 {
+    NSUInteger generation = self.demoGeneration;
+    __weak typeof(self) weakSelf = self;
     [self record:@"join_entry" completion:^{
-        if (!self.view.window) return;
+        WhitePreloadDemoController *host = weakSelf;
+        if (!host || host.exited || host.demoGeneration != generation || !host.view.window) return;
         WhiteRoomConfig *config = [[WhiteRoomConfig alloc] initWithUUID:uuid roomToken:token uid:[@"ios-preload-" stringByAppendingString:NSUUID.UUID.UUIDString]];
         config.region = WhiteRegionCN;
-        config.isWritable = self.modeSelected;
-        if (!self.modeSelected || self.multiViews) {
+        config.isWritable = host.modeSelected;
+        if (!host.modeSelected || host.multiViews) {
             WhiteWindowParams *window = [WhiteWindowParams new];
-            window.forceMaximized = self.modeSelected;
-            window.lazySetupInMaximizedMode = self.modeSelected;
-            if (self.modeSelected) window.maxCachedAppsInMaximizedMode = @1;
+            window.forceMaximized = host.modeSelected;
+            window.lazySetupInMaximizedMode = host.modeSelected;
+            if (host.modeSelected) window.maxCachedAppsInMaximizedMode = @1;
             config.windowParams = window;
         }
-        [self.sdk joinRoomWithConfig:config callbacks:nil completionHandler:^(BOOL success, WhiteRoom *room, NSError *error) {
-            self.room = room;
-            self.roomTools.hidden = !success;
-            if (!success) {
-                self.joining = NO;
-                self.enterButton.enabled = YES;
+        [host.sdk joinRoomWithConfig:config callbacks:nil completionHandler:^(BOOL success, WhiteRoom *room, NSError *error) {
+            WhitePreloadDemoController *host = weakSelf;
+            if (!host || host.exited || host.demoGeneration != generation) return;
+            if (!host.view.window) {
+                [host leaveTestClass];
+                return;
             }
-            self.enterButton.hidden = success;
-            self.status.text = success ? @"已进入课堂" : error.localizedDescription;
-            [self record:success ? @"room_ready" : @"join_error" completion:^{
+            host.room = success ? room : nil;
+            host.roomTools.hidden = !success;
+            if (!success) {
+                host.joining = NO;
+                host.enterButton.enabled = YES;
+            } else {
+                host.leaveButton.hidden = NO;
+            }
+            host.enterButton.hidden = success;
+            host.status.text = success ? @"已进入课堂" : error.localizedDescription;
+            [host record:success ? @"room_ready" : @"join_error" completion:^{
                 if (success && [NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-probe"] &&
                     ![NSProcessInfo.processInfo.arguments containsObject:@"--white-preload-network"]) {
                     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                        [self.sdk leaveRoomWithCompletionHandler:^(NSError *error) {
-                            [self record:error ? @"leave_error" : @"left" completion:nil];
-                        }];
+                        WhitePreloadDemoController *host = weakSelf;
+                        if (host.demoGeneration == generation && host.room) [host leaveTestClass];
                     });
                 }
             }];
@@ -277,11 +317,17 @@ void WhiteLaunchDemoAttachReleaseProbe(WhiteBoardView *board, WhiteSDK *sdk, Whi
 }
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
-    if(self.isMovingFromParentViewController || self.navigationController.isBeingDismissed){
+    if (self.isMovingFromParentViewController || self.isBeingDismissed || self.navigationController.isBeingDismissed) {
+        self.exited = YES;
+        self.demoGeneration += 1;
+        self.room = nil;
 #if DEBUG
-        [self.networkTimer invalidate];self.networkTimer=nil;
+        [self.networkTimer invalidate];
+        self.networkTimer = nil;
 #endif
-        [self.sdk cancelPreparation];[self.sdk leaveRoomWithCompletionHandler:^(NSError *error){}];}
+        [self.sdk cancelPreparation];
+        if (!self.leaving) [self.sdk leaveRoomWithCompletionHandler:nil];
+    }
 }
 @end
 
