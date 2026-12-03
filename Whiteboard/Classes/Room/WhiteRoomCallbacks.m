@@ -91,9 +91,10 @@ static NSDictionary *WhiteQueuePayload(id json) {
 - (NSString *)fireIllusionQueuePressure:(NSString *)json
 {
     NSDictionary *payload = WhiteQueuePayload(json);
-    if (payload && [self.delegate respondsToSelector:@selector(onIllusionQueuePressure:)]) {
+    id<WhiteRoomCallbackDelegate> delegate = self.delegate;
+    if (payload && [delegate respondsToSelector:@selector(onIllusionQueuePressure:)]) {
         WhiteIllusionQueuePressureEvent *event = [[WhiteIllusionQueuePressureEvent alloc] initWithQueuePayload:payload];
-        if (event) [self.delegate onIllusionQueuePressure:event];
+        if (event) [delegate onIllusionQueuePressure:event];
     }
     return @"";
 }
@@ -101,9 +102,10 @@ static NSDictionary *WhiteQueuePayload(id json) {
 - (NSString *)fireActionQueueError:(NSString *)json
 {
     NSDictionary *payload = WhiteQueuePayload(json);
-    if (payload && [self.delegate respondsToSelector:@selector(onActionQueueError:)]) {
+    id<WhiteRoomCallbackDelegate> delegate = self.delegate;
+    if (payload && [delegate respondsToSelector:@selector(onActionQueueError:)]) {
         WhiteActionQueueErrorEvent *event = [[WhiteActionQueueErrorEvent alloc] initWithQueuePayload:payload];
-        if (event) [self.delegate onActionQueueError:event];
+        if (event) [delegate onActionQueueError:event];
     }
     return @"";
 }
@@ -111,9 +113,10 @@ static NSDictionary *WhiteQueuePayload(id json) {
 - (NSString *)fireActionFrameResult:(NSString *)json
 {
     NSDictionary *payload = WhiteQueuePayload(json);
-    if (payload && [self.delegate respondsToSelector:@selector(onActionFrameResult:)]) {
+    id<WhiteRoomCallbackDelegate> delegate = self.delegate;
+    if (payload && [delegate respondsToSelector:@selector(onActionFrameResult:)]) {
         WhiteActionFrameResultEvent *event = [[WhiteActionFrameResultEvent alloc] initWithQueuePayload:payload];
-        if (event) [self.delegate onActionFrameResult:event];
+        if (event) [delegate onActionFrameResult:event];
     }
     return @"";
 }

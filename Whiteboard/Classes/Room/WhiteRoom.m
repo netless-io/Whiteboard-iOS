@@ -525,6 +525,7 @@
 
 - (void)getIllusionQueueLengthWithCompletionHandler:(void (^)(NSNumber *, NSError *))completionHandler
 {
+    if (!completionHandler) return;
     [self.bridge callHandler:@"room.getIllusionQueueLength" completionHandler:^(id value) {
         if ([value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID()) {
             double number = [value doubleValue];

@@ -9,12 +9,16 @@
 
 /** Room-local upload queue events. Identifiers and counts preserve zero. */
 @interface WhiteIllusionQueuePressureEvent : NSObject
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 @property (nonatomic, copy, readonly, nonnull) NSString *status;
 @property (nonatomic, copy, readonly, nonnull) NSNumber *generation;
 @property (nonatomic, copy, readonly, nonnull) NSNumber *length;
 @end
 
 @interface WhiteActionQueueErrorEvent : NSObject
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 @property (nonatomic, copy, readonly, nonnull) NSNumber *generation;
 @property (nonatomic, copy, readonly, nonnull) NSString *reason;
 @property (nonatomic, copy, readonly, nonnull) NSString *message;
@@ -25,6 +29,8 @@
 @end
 
 @interface WhiteActionFrameResultEvent : NSObject
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 @property (nonatomic, copy, readonly, nonnull) NSNumber *generation;
 @property (nonatomic, copy, readonly, nonnull) NSString *status;
 @property (nonatomic, copy, readonly, nonnull) NSString *delivery;
@@ -33,6 +39,7 @@
 @property (nonatomic, copy, readonly, nullable) NSNumber *frameId;
 @property (nonatomic, copy, readonly, nullable) NSString *reason;
 @property (nonatomic, copy, readonly, nullable) NSString *networkState;
+/** Boolean NSNumber. A nil value means the Bridge did not supply a restoration result. */
 @property (nonatomic, copy, readonly, nullable) NSNumber *restored;
 @end
 

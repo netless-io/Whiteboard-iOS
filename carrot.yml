@@ -1,4 +1,4 @@
 - name: whiteboard-bridge
   repoPath: ../whiteboard-bridge
   repoURL: 'https://github.com/netless-io/whiteboard-bridge.git'
-  commit: 147856b7268f2ff049f9ab150c5da884f89001ad
+  commit: e7efefa87f83a5760201220ab01aa55668c482cc
