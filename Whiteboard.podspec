@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'Whiteboard'
-  s.version          = '2.16.152'
+  s.version          = '3.0.0-beta.0'
   s.summary          = 'netless.io Whiteboard API on iOS'
 
   s.description      = <<-DESC
