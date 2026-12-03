@@ -625,6 +625,9 @@ NS_ASSUME_NONNULL_BEGIN
  @param result 回调。返回当前用户视角状态，详见 [WhiteBroadcastState](WhiteBroadcastState)。 
  */
 - (void)getBroadcastStateWithResult:(void (^) (WhiteBroadcastState *state))result;
+/** Reads the local upload queue length. A nil length indicates that the query failed. */
+- (void)getIllusionQueueLengthWithCompletionHandler:(void (^_Nonnull)(NSNumber * _Nullable length, NSError * _Nullable error))completionHandler;
+
 /** 
  获取房间连接状态。
 

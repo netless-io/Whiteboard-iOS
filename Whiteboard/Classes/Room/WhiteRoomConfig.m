@@ -65,6 +65,7 @@
 {
     [self white_addDefaultConfigurationKeys:@[@"disableCameraTransform", @"disableDeviceInputs", @"disableOperations", @"floatBar", @"isWritable", @"disableNewPencil"] toDictionary:dic];
     dic[@"timeout"] = @([self.timeout floatValue] * WhiteConstTimeUnitRatio);
+    dic[@"enableActionFrameResult"] = [NSNumber numberWithBool:self.enableActionFrameResult];
     return true;
 }
 

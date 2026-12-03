@@ -5,6 +5,7 @@
 //  Created by leavesster on 2018/8/11.
 //
 
+#import <math.h>
 #import "WhiteRoom.h"
 #import "WhiteRoom+Private.h"
 #import "WhiteBoardView.h"
@@ -519,6 +520,26 @@
             }
             result(array);
         }
+    }];
+}
+
+- (void)getIllusionQueueLengthWithCompletionHandler:(void (^)(NSNumber *, NSError *))completionHandler
+{
+    if (!completionHandler) return;
+    [self.bridge callHandler:@"room.getIllusionQueueLength" completionHandler:^(id value) {
+        if ([value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID()) {
+            double number = [value doubleValue];
+            if (number >= 0 && number <= 9007199254740991.0 && floor(number) == number) {
+                completionHandler(value, nil);
+                return;
+            }
+        }
+        id decoded = [value isKindOfClass:NSString.class]
+            ? [NSJSONSerialization JSONObjectWithData:[value dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+        id error = [decoded isKindOfClass:NSDictionary.class] ? decoded[@"__error"] : nil;
+        id message = [error isKindOfClass:NSDictionary.class] ? error[@"message"] : nil;
+        completionHandler(nil, [NSError errorWithDomain:WhiteConstErrorDomain code:-1000
+                                               userInfo:@{NSLocalizedDescriptionKey: [message isKindOfClass:NSString.class] ? message : @"Invalid illusion queue length"}]);
     }];
 }
 

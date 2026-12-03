@@ -85,6 +85,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic, copy) NSString *whiteRecoveryToken;
 @property (nonatomic) NSTimeInterval whiteRecoveryDeadline;
 @property (nonatomic, copy) NSString *whiteDocument;
+@property (nonatomic) BOOL whiteSupportsIllusionQueueLength;
 @property (nonatomic, copy) NSString *whiteState;
 @property (nonatomic, strong) NSNumber *whiteGeneration;
 @property (nonatomic, copy) void (^whitePending)(NSError *);
@@ -378,6 +379,9 @@ static id WhiteLifecycleFailure(NSString *message) {
             if (![value[@"documentId"] isKindOfClass:NSString.class]) { [self whiteInvalidate]; return; }
             if ([value[@"documentId"] isEqual:self.whiteRetiredDocument]) return;
             self.whiteDocument = value[@"documentId"];
+            id capability = value[@"supportsIllusionQueueLength"];
+            self.whiteSupportsIllusionQueueLength = [capability isKindOfClass:NSNumber.class] &&
+                CFGetTypeID((__bridge CFTypeRef)capability) == CFBooleanGetTypeID() && [capability boolValue];
             NSArray *work = self.whiteReady.copy; [self.whiteReady removeAllObjects];
             if (restoreSdk && self.whiteSdkInitArgs) [self whiteConfigureConfiguration:self.whiteSdkInitArgs.firstObject completion:nil];
             for (void (^block)(void) in work) block();
@@ -447,13 +451,23 @@ static id WhiteLifecycleFailure(NSString *message) {
         if ([method isEqualToString:@"sdk.newWhiteSdk"] && generation.unsignedLongLongValue > 0 &&
             ![self whiteCurrent:generation]) return;
         if ([method isEqualToString:@"sdk.newWhiteSdk"]) self.whiteSdkInitArgs = args;
+        BOOL queueLengthQuery = [method isEqualToString:@"room.getIllusionQueueLength"];
+        if (queueLengthQuery && ![self whiteCurrent:generation]) {
+            if (completion) completion(WhiteLifecycleFailure(@"StaleScope"));
+            return;
+        }
+        if (queueLengthQuery && !self.whiteSupportsIllusionQueueLength) {
+            if (completion) completion(WhiteLifecycleFailure(@"UnsupportedBridgeMethod"));
+            return;
+        }
         NSMutableArray *values = [NSMutableArray arrayWithObject:@{@"__whiteScope": [self whiteScope:generation]}];
         [values addObjectsFromArray:args ?: @[]];
         __weak typeof(self) weakSelf = self;
         void (^response)(id) = completion ? ^(id envelope) {
             WhiteBoardView *self = weakSelf;
             if (!self) return;
-            if (![envelope isKindOfClass:NSDictionary.class] || ![envelope[@"scope"] isEqual:[self whiteScope:generation]] || self.whiteInvalid) {
+            if (![envelope isKindOfClass:NSDictionary.class] || ![envelope[@"scope"] isEqual:[self whiteScope:generation]] || self.whiteInvalid ||
+                (queueLengthQuery && ![self whiteCurrent:generation])) {
                 if (completion) completion(WhiteLifecycleFailure(@"StaleScope")); return;
             }
             completion(envelope[@"value"] == NSNull.null ? nil : envelope[@"value"]);
@@ -567,6 +581,10 @@ static id WhiteLifecycleFailure(NSString *message) {
     if ([method isEqualToString:@"sdk.documentNavigating"]) {
         [self whiteNavigationWillChange]; return @"{\"code\":0}";
     }
+    BOOL isRoomQueueEvent = [method isEqualToString:@"room.fireIllusionQueuePressure"] ||
+        [method isEqualToString:@"room.fireActionQueueError"] || [method isEqualToString:@"room.fireActionFrameResult"];
+    if (isRoomQueueEvent && (![scope[@"generation"] unsignedLongLongValue] ||
+                            [self.whiteState isEqualToString:@"idle"])) return @"{\"code\":0}";
     if ([method isEqualToString:@"sdk.roomInitializationProgress"] &&
         (![scope[@"generation"] unsignedLongLongValue] ||
          !([self.whiteState isEqualToString:@"joining"] || [self.whiteState isEqualToString:@"active"]))) return @"{\"code\":0}";
@@ -610,7 +628,7 @@ static id WhiteLifecycleFailure(NSString *message) {
     self.whiteNavigationInvalid = NO; self.whiteInvalid = NO;
     if (self.whiteIdentity && [WhiteOwners() objectForKey:self.whiteIdentity] == self) [WhiteOwners() removeObjectForKey:self.whiteIdentity];
     self.whiteIdentity = nil;
-    self.whiteRetiredDocument = self.whiteDocument; self.whiteDocument = nil; self.whiteDocumentEpoch++;
+    self.whiteRetiredDocument = self.whiteDocument; self.whiteDocument = nil; self.whiteSupportsIllusionQueueLength = NO; self.whiteDocumentEpoch++;
     self.whiteGeneration = @(self.whiteGeneration.unsignedLongLongValue + 1); self.whiteState = @"idle";
     self.whitePending = nil; self.whiteCloseCallbacks = nil; self.whiteCloseCompleted = NO; self.whiteCloseError = nil;
     [self.whiteReady removeAllObjects]; [self whiteCancelPreparation];
@@ -626,7 +644,7 @@ static id WhiteLifecycleFailure(NSString *message) {
         (self.whiteGeneration.unsignedLongLongValue == 0 || (self.whiteCloseCompleted && !self.whiteCloseError));
     if (!closed) { [self whiteNavigationWillChange]; return [super reload]; }
     [self whiteCancelPreparation];
-    self.whiteRetiredDocument = self.whiteDocument; self.whiteDocument = nil; self.whiteDocumentEpoch++;
+    self.whiteRetiredDocument = self.whiteDocument; self.whiteDocument = nil; self.whiteSupportsIllusionQueueLength = NO; self.whiteDocumentEpoch++;
     self.whiteGeneration = @(self.whiteGeneration.unsignedLongLongValue + 1);
     [self.whiteReady removeAllObjects]; self.whiteCloseCallbacks = nil; self.whiteCloseCompleted = NO; self.whiteCloseError = nil;
     [self resetCallInfoList];

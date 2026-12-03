@@ -186,6 +186,9 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *actionQueue;
 
+/** Opt in to per-frame upload results. The default is NO. */
+@property (nonatomic, assign) BOOL enableActionFrameResult;
+
 ///** 是否开启多窗口，默认为 NO，开启后，各种 API 会进行更改。正式版该 API 已经迁移到 WhiteSDKConfiguration 中 */
 //@property (nonatomic, assign) BOOL useMultiViews;
 
