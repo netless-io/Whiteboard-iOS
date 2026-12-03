@@ -7,6 +7,35 @@
 
 #import <Foundation/Foundation.h>
 
+/** Room-local upload queue events. Identifiers and counts preserve zero. */
+@interface WhiteIllusionQueuePressureEvent : NSObject
+@property (nonatomic, copy, readonly, nonnull) NSString *status;
+@property (nonatomic, copy, readonly, nonnull) NSNumber *generation;
+@property (nonatomic, copy, readonly, nonnull) NSNumber *length;
+@end
+
+@interface WhiteActionQueueErrorEvent : NSObject
+@property (nonatomic, copy, readonly, nonnull) NSNumber *generation;
+@property (nonatomic, copy, readonly, nonnull) NSString *reason;
+@property (nonatomic, copy, readonly, nonnull) NSString *message;
+@property (nonatomic, copy, readonly, nullable) NSNumber *frameId;
+@property (nonatomic, copy, readonly, nullable) NSNumber *requiredScopeCount;
+@property (nonatomic, copy, readonly, nullable) NSNumber *availableScopeCount;
+@property (nonatomic, copy, readonly, nullable) NSString *networkState;
+@end
+
+@interface WhiteActionFrameResultEvent : NSObject
+@property (nonatomic, copy, readonly, nonnull) NSNumber *generation;
+@property (nonatomic, copy, readonly, nonnull) NSString *status;
+@property (nonatomic, copy, readonly, nonnull) NSString *delivery;
+@property (nonatomic, copy, readonly, nonnull) NSNumber *timestamp;
+@property (nonatomic, copy, readonly, nullable) NSNumber *taskId;
+@property (nonatomic, copy, readonly, nullable) NSNumber *frameId;
+@property (nonatomic, copy, readonly, nullable) NSString *reason;
+@property (nonatomic, copy, readonly, nullable) NSString *networkState;
+@property (nonatomic, copy, readonly, nullable) NSNumber *restored;
+@end
+
 #pragma mark - ENUM
 /**
  房间连接状态。
@@ -40,6 +69,10 @@ typedef NS_ENUM(NSInteger, WhiteRoomPhase) {
 @protocol WhiteRoomCallbackDelegate <NSObject>
 
 @optional
+
+- (void)onIllusionQueuePressure:(WhiteIllusionQueuePressureEvent * _Nonnull)event;
+- (void)onActionQueueError:(WhiteActionQueueErrorEvent * _Nonnull)event;
+- (void)onActionFrameResult:(WhiteActionFrameResultEvent * _Nonnull)event;
 
 /** 房间连接状态发生变化回调。
  @param phase 房间的连接状态，详见 [WhiteRoomPhase](WhiteRoomPhase)。
