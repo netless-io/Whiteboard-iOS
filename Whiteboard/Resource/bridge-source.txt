@@ -1,2 +1,2 @@
-Whiteboard-bridge adc4096e3910052e90db7a0cb2c3fa3422514862
-Production build from official master
+Whiteboard-bridge 92499c1a566b145e4983b1f2c616d07750f93543
+Production build from PR #291 merge candidate (master adc4096e + PR 232a9e6)
