@@ -1,4 +1,5 @@
 - name: whiteboard-bridge
   repoPath: ../whiteboard-bridge
-  repoURL: 'https://github.com/netless-io/whiteboard-bridge.git'
-  commit: adc4096e3910052e90db7a0cb2c3fa3422514862
+  # Bridge PR #291 candidate published on its fork until the upstream merge.
+  repoURL: 'https://github.com/Horan-Ding/Whiteboard-bridge.git'
+  commit: 92499c1a566b145e4983b1f2c616d07750f93543
