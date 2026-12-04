@@ -28,6 +28,9 @@
 
 @class WhiteBoardView;
 
+/** `recoverSlideSync` 失败时，NSError.userInfo 中的 Bridge 字符串错误码。 */
+FOUNDATION_EXPORT NSString * const WhiteSlideSyncRecoveryErrorCodeKey;
+
 NS_ASSUME_NONNULL_BEGIN
 
 @interface WhiteRoom : WhiteDisplayer
@@ -727,6 +730,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 /** 查询指定 SlideApp 的页面状态。页码从 1 开始。 */
 - (void)querySlidePageState:(NSString * _Nullable)appId completionHandler:(void (^)(WhiteSlidePageState * _Nullable pageState, NSError * _Nullable error))completionHandler;
+
+/** 使用同一次资源失败回调中的 appId 和 slideId 恢复课件。成功时 error 为 nil。 */
+- (void)recoverSlideSync:(NSString *)appId slideId:(NSString *)slideId completionHandler:(void (^)(NSError * _Nullable error))completionHandler;
 
 /** 查询当前可观察的统一页面状态。 */
 - (void)getPageState:(WhiteWindowPageStateOptions * _Nullable)options

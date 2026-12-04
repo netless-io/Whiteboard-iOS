@@ -27,6 +27,8 @@
 
 #import "WhiteRoomCallbacks+Private.h"
 
+NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
+
 @implementation WhiteRoom
 
 - (instancetype)initWithUuid:(NSString *)uuid bridge:(WhiteBoardView *)bridge;
@@ -773,6 +775,40 @@ static NSString * const RoomSyncNamespace = @"room.sync.%@";
             };
         }
         completionHandler([WhiteDispatchDocsEventResult _white_yy_modelWithJSON:dict]);
+    }];
+}
+
+- (void)recoverSlideSync:(NSString *)appId slideId:(NSString *)slideId completionHandler:(void (^)(NSError * _Nullable))completionHandler
+{
+    NSCharacterSet *spaces = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    if (![appId stringByTrimmingCharactersInSet:spaces].length || ![slideId stringByTrimmingCharactersInSet:spaces].length) {
+        completionHandler([NSError errorWithDomain:WhiteConstErrorDomain code:-1000 userInfo:@{
+            NSLocalizedDescriptionKey: @"appId and slideId are required",
+            WhiteSlideSyncRecoveryErrorCodeKey: @"SLIDE_SYNC_RECOVERY_INVALID_ARGUMENT"
+        }]);
+        return;
+    }
+    [self.bridge callHandler:@"room.recoverSlideSync" arguments:@[appId, slideId] completionHandler:^(id value) {
+        id decoded = value;
+        if ([value isKindOfClass:NSString.class]) {
+            NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding];
+            decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+        }
+        if ([decoded isKindOfClass:NSDictionary.class] && !decoded[@"__error"]) {
+            completionHandler(nil);
+            return;
+        }
+        id failure = [decoded isKindOfClass:NSDictionary.class] ? decoded[@"__error"] : nil;
+        NSDictionary *payload = [failure isKindOfClass:NSDictionary.class] ? failure : @{};
+        NSString *message = [payload[@"message"] isKindOfClass:NSString.class] ? payload[@"message"] : @"Invalid Slide recovery response";
+        NSString *stack = [payload[@"jsStack"] isKindOfClass:NSString.class] ? payload[@"jsStack"] : @"";
+        NSString *code = [payload[@"code"] isKindOfClass:NSString.class] ? payload[@"code"] : nil;
+        if (!code.length) code = [message isEqualToString:@"StaleScope"] ? message : @"SLIDE_SYNC_RECOVERY_FAILED";
+        completionHandler([NSError errorWithDomain:WhiteConstErrorDomain code:-1000 userInfo:@{
+            NSLocalizedDescriptionKey: message,
+            NSDebugDescriptionErrorKey: stack,
+            WhiteSlideSyncRecoveryErrorCodeKey: code
+        }]);
     }];
 }
 
