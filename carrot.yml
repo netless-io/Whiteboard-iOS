@@ -1,5 +1,5 @@
 - name: whiteboard-bridge
   repoPath: ../whiteboard-bridge
-  # Bridge PR #291 candidate published on its fork until the upstream merge.
+  # Exact Bridge PR #296 artifact qualified on all three mobile platforms.
   repoURL: 'https://github.com/Horan-Ding/Whiteboard-bridge.git'
-  commit: 92499c1a566b145e4983b1f2c616d07750f93543
+  commit: 3b2290de334398083d9d9c161581f2d15369ba41
