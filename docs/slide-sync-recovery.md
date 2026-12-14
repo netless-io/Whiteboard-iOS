@@ -45,10 +45,14 @@
 
 | 字符串错误码 | 业务处理 |
 | --- | --- |
+| `SLIDE_SYNC_RECOVERY_INVALID_ARGUMENT` | `appId` 或 `slideId` 为空。使用同一次失败通知中的两个非空 ID。 |
 | `SLIDE_SYNC_RECOVERY_NOT_READY` | 房间、窗口或 Slide 尚未完成初始化。等待就绪后由业务再次请求；SDK 不自动补发。 |
+| `SLIDE_SYNC_RECOVERY_UNAVAILABLE` | 当前没有可用的待补记录，例如记录已过期或操作缓存达到上限。停止对这次记录反复重试，等待有效同步状态或新的失败通知。 |
 | `SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED` | 原窗口、Slide 或初始化已失效，结束该实例的恢复提示。 |
-| `SLIDE_SYNC_RECOVERY_CANCELLED` | 恢复被更新的目标取代，后续翻页由同步流程处理。 |
+| `SLIDE_SYNC_RECOVERY_CANCELLED` | 本次恢复已取消，可能因目标更新、连接状态变化或实例销毁。按当前房间状态处理；该码不代表恢复成功。 |
 | `RESOURCE_ERROR` | 恢复过程中的资源再次失败，业务可继续提供手动恢复。 |
+
+待补记录从失败时起保留 120 秒，最多缓存 256 条页内操作；记录过期或再接收操作时已达到上限会清掉记录。因此，即使房间保持连接、两个 ID 仍有效，长时间后点击恢复也可能返回 `UNAVAILABLE`。若目标页已经渲染成功，调用仍可能直接成功，不会仅因超过 120 秒而失败。
 
 Native 参数或生命周期错误也可能返回 `NSError`；字符串错误码可用时从 `WhiteSlideSyncRecoveryErrorCodeKey` 读取。
 
@@ -57,3 +61,5 @@ Native 参数或生命周期错误也可能返回 `NSError`；字符串错误码
 2026-12-11 在本地 iPhone 16 Pro 上通过两个原生用例：延迟恢复第 4 页；补渲请求挂起时老师翻至第 5/6 页，旧恢复返回 `CANCELLED`，学生最终显示第 6 页。真实截图已核对，设备内 13 个 Bridge 文件通过 Native bundle SHA-256 探针对齐。
 
 测试采用 PR 的生产 Objective-C 源码，QA 包只适配 Demo 控制入口、资源哈希与签名。签名 build 4、四个 Foundation 检查及完整覆盖边界见 [验收记录](validation/slide-sync-recovery-3b2290d.json)。
+
+2026-12-14 补充恢复请求的异常收尾：宿主失效时结束待完成请求，迟到回包不重复通知。本轮 6 项 Foundation 恢复回归、32 项既有 Slide 错误场景及 iOS SDK 模拟器构建通过，未重跑真机；上述真机结果对应 2026-12-11 的源码。

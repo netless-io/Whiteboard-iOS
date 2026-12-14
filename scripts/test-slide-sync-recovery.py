@@ -1,0 +1,165 @@
+"""Execute production recovery, scoped dispatch and invalidation methods on Foundation.
+
+This probes Native callback settlement without a WKWebView or physical renderer.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+
+repo = Path(__file__).resolve().parents[1]
+host_source = (repo / 'Whiteboard/Classes/Displayer/WhiteBoardView.m').read_text()
+room_source = (repo / 'Whiteboard/Classes/Room/WhiteRoom.m').read_text()
+
+
+def method(source, signature):
+    start = source.index(signature)
+    opening = source.index('{', start)
+    depth = 1
+    index = opening + 1
+    while depth:
+        if source[index] == '{':
+            depth += 1
+        elif source[index] == '}':
+            depth -= 1
+        index += 1
+    return source[start:index]
+
+
+host_implementation = host_source[host_source.index('@implementation WhiteBoardView'):]
+host_methods = '\n'.join(method(host_implementation, signature) for signature in [
+    '- (BOOL)whiteCurrent:', '- (NSDictionary *)whiteScope:',
+    '- (void (^)(id))whiteTrackSlideSyncRecovery:', '- (void)whiteCall:',
+    '- (void)whiteInvalidate', '- (void)whiteDestroy',
+])
+proxy = method(host_source[host_source.index('@implementation WhiteScopedBridge'):],
+               '- (void)callHandler:')
+recovery = method(room_source, '- (void)recoverSlideSync:')
+failure = host_source[host_source.index('static NSDictionary *WhiteSlideSyncRecoveryInvalidated'):]
+failure = failure[:failure.index('\n}') + 2]
+
+fixture = r'''
+#import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
+#define dispatch_main_async_safe(block) if ([NSThread isMainThread]) { block(); } else { dispatch_async(dispatch_get_main_queue(), block); }
+NSString * const WhiteConstErrorDomain = @"WhiteSDK";
+NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
+static NSError *WhiteLifecycleError(NSString *message) {
+ return [NSError errorWithDomain:@"WhiteLifecycle" code:-1100 userInfo:@{NSLocalizedDescriptionKey:message}];
+}
+static id WhiteLifecycleFailure(NSString *message) {
+ return @{@"__error":@{@"message":message}};
+}
+__INVALIDATED_FAILURE__
+static NSMapTable *WhiteOwners(void) {
+ static NSMapTable *owners; static dispatch_once_t once;
+ dispatch_once(&once, ^{ owners=[NSMapTable strongToWeakObjectsMapTable]; }); return owners;
+}
+@interface WhiteBoardView : NSObject
+@property BOOL whiteInvalid, whiteDestroyed, whitePrepared, whiteCloseCompleted, whiteSupportsIllusionQueueLength;
+@property NSUInteger whiteDocumentEpoch;
+@property (copy) NSString *whiteState, *whiteDocument, *whiteIdentity;
+@property (strong) NSNumber *whiteGeneration;
+@property (copy) void (^whitePending)(NSError *);
+@property (strong) NSMutableArray *whiteReady, *whiteCloseCallbacks, *responses;
+@property (strong) NSMutableDictionary *whiteSlideSyncRecoveries;
+@property (strong) NSArray *whiteSdkInitArgs;
+@property (strong) id whiteReplacement;
+@property (strong) NSError *whiteCloseError;
+@property BOOL failDispatch;
+- (BOOL)whiteCurrent:(NSNumber *)generation;
+- (void)whiteCall:(NSString *)method arguments:(NSArray *)args generation:(NSNumber *)generation completion:(void (^)(id))completion;
+- (void (^)(id))whiteTrackSlideSyncRecovery:(NSNumber *)generation completion:(void (^)(id))completion;
+- (void)whiteInvalidate;
+- (void)whiteDestroy;
+- (void)whiteLeave:(NSNumber *)generation completion:(void (^)(NSError *))completion;
+@end
+@implementation WhiteBoardView
+- (instancetype)init {
+ if ((self=[super init])) {
+  self.whiteState=@"active";self.whiteDocument=@"document";self.whiteGeneration=@1;
+  self.whiteReady=[NSMutableArray new];self.responses=[NSMutableArray new];
+ }return self;
+}
+- (void)whiteFinishPreparation:(NSError *)error {}
+- (void)whiteFinishReplacement:(id)replacement error:(NSError *)error {}
+- (void)whiteLeave:(NSNumber *)generation completion:(void (^)(NSError *))completion { if(completion)completion(nil); }
+- (void)callHandler:(NSString *)method arguments:(NSArray *)args completionHandler:(void (^)(id))completion {
+ if(self.failDispatch)[NSException raise:@"Transport" format:@"DispatchFailure"];
+ NSCAssert([args.firstObject[@"__whiteScope"] isEqual:[self whiteScope:self.whiteGeneration]],@"actual scope marker");
+ [self.responses addObject:[completion copy]];
+}
+__HOST_METHODS__
+@end
+@interface WhiteScopedBridge : NSObject
+@property (weak) WhiteBoardView *target;
+@property (strong) NSNumber *generation;
+- (void)callHandler:(NSString *)method arguments:(NSArray *)args completionHandler:(void (^)(id))completion;
+@end
+@implementation WhiteScopedBridge
+__PROXY_METHOD__
+@end
+@interface WhiteRoom : NSObject
+@property (strong) WhiteScopedBridge *bridge;
+- (void)recoverSlideSync:(NSString *)appId slideId:(NSString *)slideId completionHandler:(void (^)(NSError *))completion;
+@end
+@implementation WhiteRoom
+__RECOVERY_METHOD__
+@end
+static WhiteRoom *room(WhiteBoardView *host) {
+ WhiteScopedBridge *proxy=[WhiteScopedBridge new];proxy.target=host;proxy.generation=host.whiteGeneration;
+ WhiteRoom *value=[WhiteRoom new];value.bridge=proxy;return value;
+}
+static void respond(WhiteBoardView *host, NSUInteger index, id value) {
+ void (^reply)(id)=host.responses[index];reply(@{@"scope":@{@"documentId":@"document",@"generation":@1},@"value":value});
+}
+int main(void) { @autoreleasepool {
+ {
+  WhiteBoardView *host=[WhiteBoardView new];WhiteRoom *r=room(host);__block NSUInteger calls=0;
+  [r recoverSlideSync:@"app" slideId:@"slide" completionHandler:^(NSError *e){NSCAssert(!e,@"normal success");calls++;}];
+  NSCAssert(host.whiteSlideSyncRecoveries.count==1,@"registered before dispatch");
+  respond(host,0,@{});respond(host,0,@{});[host whiteDestroy];
+  NSCAssert(calls==1 && host.whiteSlideSyncRecoveries.count==0,@"success exactly once, no retained completion");
+ }
+ {
+  WhiteBoardView *host=[WhiteBoardView new];WhiteRoom *r=room(host);__block NSUInteger calls=0;
+  [r recoverSlideSync:@"app" slideId:@"slide" completionHandler:^(NSError *e){
+   NSCAssert([e.userInfo[WhiteSlideSyncRecoveryErrorCodeKey] isEqual:@"RESOURCE_ERROR"],@"Bridge string code");calls++;
+  }];
+  respond(host,0,@{@"__error":@{@"code":@"RESOURCE_ERROR",@"message":@"HTTP 503"}});[host whiteInvalidate];
+  NSCAssert(calls==1 && host.whiteSlideSyncRecoveries.count==0,@"normal failure clears registration");
+ }
+ for(NSUInteger mode=0;mode<2;mode++) {
+  WhiteBoardView *host=[WhiteBoardView new];WhiteRoom *r=room(host);__block NSUInteger calls=0;
+  for(NSUInteger i=0;i<2;i++)[r recoverSlideSync:@"app" slideId:@"slide" completionHandler:^(NSError *e){
+   NSCAssert([e.userInfo[WhiteSlideSyncRecoveryErrorCodeKey] isEqual:@"SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED"],@"renderer exit ends recovery");calls++;
+  }];
+  if(mode==0)[host whiteDestroy];else[host whiteInvalidate];
+  NSCAssert(calls==2 && host.whiteSlideSyncRecoveries.count==0,@"all pending recovery completions ended");
+  respond(host,0,@{});respond(host,1,@{});[host whiteDestroy];
+  NSCAssert(calls==2,@"late responses and repeated destroy ignored");
+ }
+ {
+  WhiteBoardView *host=[WhiteBoardView new];WhiteRoom *r=room(host);host.failDispatch=YES;__block NSUInteger calls=0;
+  [r recoverSlideSync:@"app" slideId:@"slide" completionHandler:^(NSError *e){
+   NSCAssert([e.userInfo[WhiteSlideSyncRecoveryErrorCodeKey] isEqual:@"SLIDE_SYNC_RECOVERY_FAILED"],@"existing thrown dispatch failure");calls++;
+  }];[host whiteDestroy];
+  NSCAssert(calls==1 && host.whiteSlideSyncRecoveries.count==0,@"dispatch throw cleans registry");
+ }
+ {
+  WhiteBoardView *host=[WhiteBoardView new];__block NSUInteger calls=0;
+  host.whiteInvalid=YES;
+  id tracked=[host whiteTrackSlideSyncRecovery:@1 completion:^(id value){
+   NSCAssert([value[@"__error"][@"code"] isEqual:@"SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED"],@"late registration fails immediately");calls++;
+  }];NSCAssert(!tracked && calls==1 && host.whiteSlideSyncRecoveries.count==0,@"no registration on invalid host");
+ }
+ puts("PASS 6 production Objective-C recovery settlement cases (including multiple requests and late replies)");
+ }return 0;}
+'''
+fixture = fixture.replace('__INVALIDATED_FAILURE__', failure).replace('__HOST_METHODS__', host_methods).replace('__PROXY_METHOD__', proxy).replace('__RECOVERY_METHOD__', recovery)
+with tempfile.TemporaryDirectory(prefix='whiteboard-slide-sync-recovery-') as directory:
+    source = Path(directory) / 'test.m'
+    source.write_text(fixture)
+    binary = Path(directory) / 'test'
+    subprocess.run(['xcrun', 'clang', '-fobjc-arc', '-fblocks', '-Wno-incompatible-pointer-types',
+                    '-framework', 'Foundation', str(source), '-o', str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
