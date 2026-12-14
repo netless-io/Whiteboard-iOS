@@ -65,3 +65,5 @@ Native 参数或生命周期错误也可能返回 `NSError`；字符串错误码
 2026-12-14 补充恢复请求的异常收尾：宿主失效时结束待完成请求，迟到回包不重复通知。本轮 6 项 Foundation 恢复回归、32 项既有 Slide 错误场景及 iOS SDK 模拟器构建通过，未重跑真机；上述真机结果对应 2026-12-11 的源码。
 
 同日进一步调整失效通知时机：先完成旧宿主清理，再从主队列通知业务，允许业务在恢复 completion 中立即重新准备 SDK。更新后的 7 项 Foundation 恢复回归及 SDK 模拟器构建通过，新增用例使用生产 preparation 方法，验证新握手 epoch 和准备请求不会被旧清理覆盖；未重跑真机。详见[本轮验证记录](validation/slide-sync-recovery-lifecycle-20261214.json)。
+
+普通退房也会结束该 Room 的待完成恢复，返回 `SLIDE_SYNC_RECOVERY_CANCELLED`，不等待旧 JS 回包。WebView 保留并重新入房时，迟到响应不会完成旧请求或干扰新请求。最终 Foundation 回归共 9 项通过，覆盖正常退房、退房超时后替换 Room 和旧响应去重。

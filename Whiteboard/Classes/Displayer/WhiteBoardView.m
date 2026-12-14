@@ -114,6 +114,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 - (void)whiteRecoverNavigation;
 - (void)whiteNavigationWillChange;
 - (void (^)(id))whiteTrackSlideSyncRecovery:(NSNumber *)generation completion:(void (^)(id))completion;
+- (void)whiteNotifySlideSyncRecoveries:(NSArray *)recoveries error:(NSDictionary *)error;
 
 @property (nonatomic, copy) NSString* customResourceUrl;
 @property (nonatomic, strong) WhiteboardLocalFileResourceLoader *resourceLoader;
@@ -505,6 +506,11 @@ static id WhiteLifecycleFailure(NSString *message) {
         @catch (NSException *exception) { if (completion) completion(WhiteLifecycleFailure(exception.reason ?: @"BridgeCallFailed")); }
     });
 }
+- (void)whiteNotifySlideSyncRecoveries:(NSArray *)recoveries error:(NSDictionary *)error {
+    if (recoveries.count) dispatch_async(dispatch_get_main_queue(), ^{
+        for (void (^callback)(id) in recoveries) callback(error);
+    });
+}
 - (void)whiteFinishLeave:(NSNumber *)generation value:(id)value {
     @synchronized (self) {
         if (![generation isEqual:self.whiteGeneration] || self.whiteCloseCompleted) return;
@@ -533,6 +539,12 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (self.whiteCloseCallbacks) { if (completion) [self.whiteCloseCallbacks addObject:completion]; return; }
         if ([self.whiteState isEqualToString:@"idle"]) { if (completion) completion(nil); return; }
         self.whiteState = @"closing"; self.whiteCloseCallbacks = [NSMutableArray array];
+        // This WebView may be reused; retire its Room's recoveries before the next generation.
+        NSArray *recoveries = self.whiteSlideSyncRecoveries.allValues;
+        [self.whiteSlideSyncRecoveries removeAllObjects];
+        [self whiteNotifySlideSyncRecoveries:recoveries error:@{@"__error": @{
+            @"code": @"SLIDE_SYNC_RECOVERY_CANCELLED", @"message": @"Room is closing"
+        }}];
         if (completion) [self.whiteCloseCallbacks addObject:completion];
         void (^pending)(NSError *) = self.whitePending; self.whitePending = nil;
         if (pending) pending(WhiteLifecycleError(@"Cancelled"));
@@ -580,9 +592,7 @@ static id WhiteLifecycleFailure(NSString *message) {
         for (void (^callback)(NSError *) in callbacks) callback(WhiteLifecycleError(@"HostInvalid"));
         // Business completion may immediately prepare this WebView again.
         // Run it after the invalidation and its enclosing teardown have returned.
-        if (recoveries.count) dispatch_async(dispatch_get_main_queue(), ^{
-            for (void (^callback)(id) in recoveries) callback(WhiteSlideSyncRecoveryInvalidated());
-        });
+        [self whiteNotifySlideSyncRecoveries:recoveries error:WhiteSlideSyncRecoveryInvalidated()];
     }
 }
 // Renderer termination is a completed local teardown, not a failed JS leave.
