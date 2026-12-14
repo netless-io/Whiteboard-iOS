@@ -9,6 +9,7 @@ import tempfile
 repo = Path(__file__).resolve().parents[1]
 host_source = (repo / 'Whiteboard/Classes/Displayer/WhiteBoardView.m').read_text()
 room_source = (repo / 'Whiteboard/Classes/Room/WhiteRoom.m').read_text()
+sdk_source = (repo / 'Whiteboard/Classes/SDK/WhiteSDK.m').read_text()
 
 
 def method(source, signature):
@@ -30,6 +31,10 @@ host_methods = '\n'.join(method(host_implementation, signature) for signature in
     '- (BOOL)whiteCurrent:', '- (NSDictionary *)whiteScope:',
     '- (void (^)(id))whiteTrackSlideSyncRecovery:', '- (void)whiteCall:',
     '- (void)whiteInvalidate', '- (void)whiteDestroy',
+    '- (void)whiteFinishPreparation:', '- (void)whiteCancelPreparation',
+    '- (void)whiteRecoverNavigation',
+    '- (void)whitePrepareConfiguration:(NSDictionary *)configuration timeout:(NSTimeInterval)timeout completion:',
+    '- (void)whitePrepareConfiguration:(NSDictionary *)configuration timeout:(NSTimeInterval)timeout admitted:',
 ])
 proxy = method(host_source[host_source.index('@implementation WhiteScopedBridge'):],
                '- (void)callHandler:')
@@ -66,6 +71,12 @@ static NSMapTable *WhiteOwners(void) {
 @property (strong) id whiteReplacement;
 @property (strong) NSError *whiteCloseError;
 @property BOOL failDispatch;
+@property BOOL whiteNavigationInvalid;
+@property NSUInteger whitePreparationEpoch, whiteSetupCount, handshakeEpoch;
+@property NSTimeInterval whitePreparationElapsed, whitePreparationStarted, whiteRecoveryDeadline;
+@property (copy) NSString *whiteRetiredDocument, *whiteRecoveryToken;
+@property (copy) NSDictionary *whitePreparationConfiguration;
+@property (strong) NSMutableArray *whitePreparationWaiters;
 - (BOOL)whiteCurrent:(NSNumber *)generation;
 - (void)whiteCall:(NSString *)method arguments:(NSArray *)args generation:(NSNumber *)generation completion:(void (^)(id))completion;
 - (void (^)(id))whiteTrackSlideSyncRecovery:(NSNumber *)generation completion:(void (^)(id))completion;
@@ -80,12 +91,16 @@ static NSMapTable *WhiteOwners(void) {
   self.whiteReady=[NSMutableArray new];self.responses=[NSMutableArray new];
  }return self;
 }
-- (void)whiteFinishPreparation:(NSError *)error {}
+- (void)whiteLogPreload:(NSString *)event {}
+- (void)resetCallInfoList {}
+- (void)loadInitialResource {}
+- (void)whiteHandshake:(BOOL)restore { self.handshakeEpoch=self.whiteDocumentEpoch; }
 - (void)whiteFinishReplacement:(id)replacement error:(NSError *)error {}
 - (void)whiteLeave:(NSNumber *)generation completion:(void (^)(NSError *))completion { if(completion)completion(nil); }
 - (void)callHandler:(NSString *)method arguments:(NSArray *)args completionHandler:(void (^)(id))completion {
  if(self.failDispatch)[NSException raise:@"Transport" format:@"DispatchFailure"];
- NSCAssert([args.firstObject[@"__whiteScope"] isEqual:[self whiteScope:self.whiteGeneration]],@"actual scope marker");
+ NSNumber *generation=[method isEqualToString:@"sdk.newWhiteSdk"] ? @0 : self.whiteGeneration;
+ NSCAssert([args.firstObject[@"__whiteScope"] isEqual:[self whiteScope:generation]],@"actual scope marker");
  [self.responses addObject:[completion copy]];
 }
 __HOST_METHODS__
@@ -105,6 +120,21 @@ __PROXY_METHOD__
 @implementation WhiteRoom
 __RECOVERY_METHOD__
 @end
+@interface WhiteSDK : NSObject
+@property (strong) WhiteBoardView *bridge;
+@property (copy) NSDictionary *initializationConfiguration;
+- (void)prepareWithCompletionHandler:(void (^)(NSError *))completion;
+@end
+@implementation WhiteSDK
+- (void)whiteObservePreload {}
+__SDK_PREPARE_METHODS__
+@end
+static void drainMainQueue(void) {
+ __block BOOL done=NO;dispatch_async(dispatch_get_main_queue(),^{done=YES;});
+ NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:2];
+ while(!done && deadline.timeIntervalSinceNow>0) [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:deadline];
+ NSCAssert(done,@"main queue drained");
+}
 static WhiteRoom *room(WhiteBoardView *host) {
  WhiteScopedBridge *proxy=[WhiteScopedBridge new];proxy.target=host;proxy.generation=host.whiteGeneration;
  WhiteRoom *value=[WhiteRoom new];value.bridge=proxy;return value;
@@ -134,8 +164,9 @@ int main(void) { @autoreleasepool {
    NSCAssert([e.userInfo[WhiteSlideSyncRecoveryErrorCodeKey] isEqual:@"SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED"],@"renderer exit ends recovery");calls++;
   }];
   if(mode==0)[host whiteDestroy];else[host whiteInvalidate];
-  NSCAssert(calls==2 && host.whiteSlideSyncRecoveries.count==0,@"all pending recovery completions ended");
+  NSCAssert(calls==0 && host.whiteSlideSyncRecoveries.count==0,@"remove pending recovery before deferred notification");
   respond(host,0,@{});respond(host,1,@{});[host whiteDestroy];
+  drainMainQueue();
   NSCAssert(calls==2,@"late responses and repeated destroy ignored");
  }
  {
@@ -152,10 +183,34 @@ int main(void) { @autoreleasepool {
    NSCAssert([value[@"__error"][@"code"] isEqual:@"SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED"],@"late registration fails immediately");calls++;
   }];NSCAssert(!tracked && calls==1 && host.whiteSlideSyncRecoveries.count==0,@"no registration on invalid host");
  }
- puts("PASS 6 production Objective-C recovery settlement cases (including multiple requests and late replies)");
+ {
+  WhiteBoardView *host=[WhiteBoardView new];WhiteRoom *r=room(host);
+  WhiteSDK *sdk=[WhiteSDK new];sdk.bridge=host;sdk.initializationConfiguration=@{@"appIdentifier":@"fixture"};
+  __block NSUInteger recoveryCalls=0,prepareCalls=0;
+  [r recoverSlideSync:@"app" slideId:@"slide" completionHandler:^(NSError *error){
+   NSCAssert([error.userInfo[WhiteSlideSyncRecoveryErrorCodeKey] isEqual:@"SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED"],@"old recovery invalidated");
+   recoveryCalls++;
+   [sdk prepareWithCompletionHandler:^(NSError *failure){NSCAssert(!failure,@"new preparation is not rejected by old cleanup");prepareCalls++;}];
+  }];
+  host.whiteNavigationInvalid=YES;
+  [host whiteInvalidate];
+  NSCAssert(recoveryCalls==0,@"business callback is outside the invalidation stack");
+  NSUInteger invalidatedEpoch=host.whiteDocumentEpoch;
+  respond(host,0,@{});drainMainQueue();
+  NSCAssert(recoveryCalls==1 && prepareCalls==0,@"prepare is waiting for its own handshake");
+  NSCAssert(host.handshakeEpoch==host.whiteDocumentEpoch && host.whiteDocumentEpoch==invalidatedEpoch+1,@"new handshake epoch survives old teardown");
+  host.whiteDocument=@"replacement";
+  NSArray *ready=host.whiteReady.copy;[host.whiteReady removeAllObjects];
+  for(void (^work)(void) in ready)work();
+  void (^complete)(id)=host.responses.lastObject;
+  complete(@{@"scope":@{@"documentId":@"replacement",@"generation":@0},@"value":@"{}"});
+  NSCAssert(prepareCalls==1 && host.whitePrepared,@"new public SDK preparation succeeds");
+ }
+ puts("PASS 7 production Objective-C recovery settlement cases (including public prepare reentry)");
  }return 0;}
 '''
 fixture = fixture.replace('__INVALIDATED_FAILURE__', failure).replace('__HOST_METHODS__', host_methods).replace('__PROXY_METHOD__', proxy).replace('__RECOVERY_METHOD__', recovery)
+fixture = fixture.replace('__SDK_PREPARE_METHODS__', method(sdk_source, '- (void)prepareWithCompletionHandler:') + '\n' + method(sdk_source, '- (void)prepareWithTimeout:'))
 with tempfile.TemporaryDirectory(prefix='whiteboard-slide-sync-recovery-') as directory:
     source = Path(directory) / 'test.m'
     source.write_text(fixture)

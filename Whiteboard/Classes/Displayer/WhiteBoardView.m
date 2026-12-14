@@ -570,7 +570,6 @@ static id WhiteLifecycleFailure(NSString *message) {
         self.whiteInvalid = YES; self.whiteState = @"blocked"; [self.whiteReady removeAllObjects];
         NSArray *recoveries = self.whiteSlideSyncRecoveries.allValues;
         [self.whiteSlideSyncRecoveries removeAllObjects];
-        for (void (^callback)(id) in recoveries) callback(WhiteSlideSyncRecoveryInvalidated());
         self.whiteDocumentEpoch++;
         [self whiteFinishPreparation:WhiteLifecycleError(@"HostInvalid")];
         self.whitePrepared = NO;
@@ -579,6 +578,11 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (pending) pending(WhiteLifecycleError(@"HostInvalid"));
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
         for (void (^callback)(NSError *) in callbacks) callback(WhiteLifecycleError(@"HostInvalid"));
+        // Business completion may immediately prepare this WebView again.
+        // Run it after the invalidation and its enclosing teardown have returned.
+        if (recoveries.count) dispatch_async(dispatch_get_main_queue(), ^{
+            for (void (^callback)(id) in recoveries) callback(WhiteSlideSyncRecoveryInvalidated());
+        });
     }
 }
 // Renderer termination is a completed local teardown, not a failed JS leave.

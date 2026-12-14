@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-14",
+  "bridgeCommit": "3b2290de334398083d9d9c161581f2d15369ba41",
+  "appSlide": "0.2.112",
+  "sourceFiles": {
+    "Whiteboard/Classes/Displayer/WhiteBoardView.m": "5904455441dd776cea93fa963b158e8e2cf2f5c949696ace17dccddae5795d66",
+    "scripts/test-slide-sync-recovery.py": "093e67333049c4ec0420674314e35692b57cc269c32529172483325e52ca40c1"
+  },
+  "coverageLimits": [
+    "No physical-device rerun for this change",
+    "Controlled Bridge/transport failure, not an actual renderer process kill"
+  ],
+  "recoveryRegression": {
+    "passed": 7,
+    "runtime": "macOS Foundation executing production Objective-C method bodies",
+    "newCase": "Invalidated recovery completion immediately calls public SDK prepare; new preparation and handshake epoch survive"
+  },
+  "builds": [
+    "iOS SDK simulator arm64/x86_64"
+  ]
+}

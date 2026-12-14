@@ -63,3 +63,5 @@ Native 参数或生命周期错误也可能返回 `NSError`；字符串错误码
 测试采用 PR 的生产 Objective-C 源码，QA 包只适配 Demo 控制入口、资源哈希与签名。签名 build 4、四个 Foundation 检查及完整覆盖边界见 [验收记录](validation/slide-sync-recovery-3b2290d.json)。
 
 2026-12-14 补充恢复请求的异常收尾：宿主失效时结束待完成请求，迟到回包不重复通知。本轮 6 项 Foundation 恢复回归、32 项既有 Slide 错误场景及 iOS SDK 模拟器构建通过，未重跑真机；上述真机结果对应 2026-12-11 的源码。
+
+同日进一步调整失效通知时机：先完成旧宿主清理，再从主队列通知业务，允许业务在恢复 completion 中立即重新准备 SDK。更新后的 7 项 Foundation 恢复回归及 SDK 模拟器构建通过，新增用例使用生产 preparation 方法，验证新握手 epoch 和准备请求不会被旧清理覆盖；未重跑真机。详见[本轮验证记录](validation/slide-sync-recovery-lifecycle-20261214.json)。
