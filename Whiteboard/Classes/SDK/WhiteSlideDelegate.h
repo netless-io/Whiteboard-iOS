@@ -48,6 +48,14 @@ typedef void (^SlideUrlInterrupterCallback)(NSString * _Nullable result);
  */
 - (void)onSlideResourceMaxRetries:(NSString *)url error:(NSError *)error;
 
+/** 首选资源失败回调。pageIndex 从 1 开始，缺失或不关联页面时为 nil。 */
+- (void)onSlideResourceMaxRetries:(NSString *)url
+                           error:(NSError *)error
+                           appId:(NSString * _Nullable)appId
+                         slideId:(NSString * _Nullable)slideId
+                       pageIndex:(NSNumber * _Nullable)pageIndex
+                       isPreload:(NSNumber * _Nullable)isPreload;
+
 /** 未识别的错误类型映射为 UNKNOWN；slideIndex 保留底层 0，缺失或无效时为 -1。 */
 - (void)onSlideError:(WhiteSlideErrorType)slideError errorMessage:(NSString *)errorMessage slideId:(NSString *)slideId slideIndex:(NSInteger)slideIndex;
 

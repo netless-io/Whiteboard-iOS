@@ -34,6 +34,8 @@
 		A13900000000000000000001 /* MaoRoomViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A13900000000000000000003 /* MaoRoomViewController.m */; };
 		A1390000000000000000000A /* WhiteAppliancePluginViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A1390000000000000000000C /* WhiteAppliancePluginViewController.m */; };
 		B25A00020000000000000001 /* WhiteRoomLifecycleGuard.m in Sources */ = {isa = PBXBuildFile; fileRef = B25A00020000000000000003 /* WhiteRoomLifecycleGuard.m */; };
+		7CA1C5F9A0820E6B4C761E53 /* WhiteLaunchPreloadViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = E5ED7228735916F78025B4DE /* WhiteLaunchPreloadViewController.m */; };
+		5225D01FB76E0C18BC8A7670 /* WhiteWorkerProbeViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = D2FE316B213290C2697AA1F4 /* WhiteWorkerProbeViewController.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -76,6 +78,10 @@
 		A1390000000000000000000C /* WhiteAppliancePluginViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = WhiteAppliancePluginViewController.m; sourceTree = "<group>"; };
 		B25A00020000000000000002 /* WhiteRoomLifecycleGuard.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WhiteRoomLifecycleGuard.h; sourceTree = "<group>"; };
 		B25A00020000000000000003 /* WhiteRoomLifecycleGuard.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = WhiteRoomLifecycleGuard.m; sourceTree = "<group>"; };
+		135AA792EDE1288EB3B05994 /* WhiteLaunchPreloadViewController.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = WhiteLaunchPreloadViewController.h; sourceTree = "<group>"; };
+		E5ED7228735916F78025B4DE /* WhiteLaunchPreloadViewController.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = WhiteLaunchPreloadViewController.m; sourceTree = "<group>"; };
+		8C7D73FAC8B3BA85B0752CE6 /* WhiteWorkerProbeViewController.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = WhiteWorkerProbeViewController.h; sourceTree = "<group>"; };
+		D2FE316B213290C2697AA1F4 /* WhiteWorkerProbeViewController.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = WhiteWorkerProbeViewController.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -118,6 +124,10 @@
 				A13900000000000000000003 /* MaoRoomViewController.m */,
 				A1390000000000000000000B /* WhiteAppliancePluginViewController.h */,
 				A1390000000000000000000C /* WhiteAppliancePluginViewController.m */,
+				135AA792EDE1288EB3B05994 /* WhiteLaunchPreloadViewController.h */,
+				E5ED7228735916F78025B4DE /* WhiteLaunchPreloadViewController.m */,
+				8C7D73FAC8B3BA85B0752CE6 /* WhiteWorkerProbeViewController.h */,
+				D2FE316B213290C2697AA1F4 /* WhiteWorkerProbeViewController.m */,
 				8A0961DD28339C660083158D /* WhiteCustomAppViewController.h */,
 				8A0961DC28339C660083158D /* WhiteCustomAppViewController.m */,
 				8A0961DA28339C3E0083158D /* ExampleControlView.swift */,
@@ -258,6 +268,8 @@
 			files = (
 				A13900000000000000000001 /* MaoRoomViewController.m in Sources */,
 				A1390000000000000000000A /* WhiteAppliancePluginViewController.m in Sources */,
+				7CA1C5F9A0820E6B4C761E53 /* WhiteLaunchPreloadViewController.m in Sources */,
+				5225D01FB76E0C18BC8A7670 /* WhiteWorkerProbeViewController.m in Sources */,
 				8AC5C6CB27A3F1460002D430 /* PlayerCommandListController.m in Sources */,
 				8AC5C6DA27A3F1460002D430 /* WhiteBaseViewController.m in Sources */,
 				8A0961D928339B440083158D /* ControlCell.swift in Sources */,

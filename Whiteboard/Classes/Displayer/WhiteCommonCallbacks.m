@@ -164,16 +164,30 @@
 
 - (NSString *)slideResourceMaxRetries:(NSDictionary *)info
 {
-    if ([self.slideDelegate respondsToSelector:@selector(onSlideResourceMaxRetries:error:)]) {
-        NSString *url = info[@"url"] ?: @"";
-        NSString *message = info[@"message"] ?: @"";
-        NSString *jsStack = info[@"jsStack"] ?: @"";
-        NSDictionary *userInfo = @{
-            NSLocalizedDescriptionKey: message,
-            NSDebugDescriptionErrorKey: jsStack
-        };
-        NSError *error = [NSError errorWithDomain:WhiteConstErrorDomain code:-70100 userInfo:userInfo];
-        [self.slideDelegate onSlideResourceMaxRetries:url error:error];
+    id<WhiteSlideDelegate> delegate = self.slideDelegate;
+    BOOL hasContextCallback = [delegate respondsToSelector:@selector(onSlideResourceMaxRetries:error:appId:slideId:pageIndex:isPreload:)];
+    if (!hasContextCallback && ![delegate respondsToSelector:@selector(onSlideResourceMaxRetries:error:)]) return @"";
+    NSString *url = [info[@"url"] isKindOfClass:NSString.class] ? info[@"url"] : @"";
+    NSString *message = [info[@"message"] isKindOfClass:NSString.class] ? info[@"message"] : @"";
+    NSString *jsStack = [info[@"jsStack"] isKindOfClass:NSString.class] ? info[@"jsStack"] : @"";
+    NSError *error = [NSError errorWithDomain:WhiteConstErrorDomain code:-70100 userInfo:@{
+        NSLocalizedDescriptionKey: message,
+        NSDebugDescriptionErrorKey: jsStack
+    }];
+    if (hasContextCallback) {
+        NSString *appId = [info[@"appId"] isKindOfClass:NSString.class] ? info[@"appId"] : nil;
+        NSString *slideId = [info[@"slideId"] isKindOfClass:NSString.class] ? info[@"slideId"] : nil;
+        NSNumber *pageIndex = nil;
+        id page = info[@"pageIndex"];
+        if ([page isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)page) != CFBooleanGetTypeID()) {
+            double value = [page doubleValue];
+            if (value >= 1 && value <= INT32_MAX && value == floor(value)) pageIndex = page;
+        }
+        id preload = info[@"isPreload"];
+        NSNumber *isPreload = [preload isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)preload) == CFBooleanGetTypeID() ? preload : nil;
+        [delegate onSlideResourceMaxRetries:url error:error appId:appId slideId:slideId pageIndex:pageIndex isPreload:isPreload];
+    } else {
+        [delegate onSlideResourceMaxRetries:url error:error];
     }
     return @"";
 }

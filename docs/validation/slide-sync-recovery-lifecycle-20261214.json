@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-14",
+  "bridgeCommit": "3b2290de334398083d9d9c161581f2d15369ba41",
+  "appSlide": "0.2.112",
+  "sourceFiles": {
+    "Whiteboard/Classes/Displayer/WhiteBoardView.m": "17d13a6737e48b68212a516c263ca0182358411db73c42a456b3c3d32f016085",
+    "scripts/test-slide-sync-recovery.py": "fe550efd44206307ad6ed5352ee99b4ef96d19591e853a2dd57b5ad08f6939bf"
+  },
+  "coverageLimits": [
+    "No physical-device rerun for this change",
+    "Controlled Bridge/transport failure, not an actual renderer process kill"
+  ],
+  "recoveryRegression": {
+    "passed": 9,
+    "runtime": "macOS Foundation executing production Objective-C method bodies",
+    "newCase": "Invalidated recovery completion immediately calls public SDK prepare; new preparation and handshake epoch survive"
+  },
+  "builds": [
+    "iOS SDK simulator arm64/x86_64"
+  ],
+  "roomCloseRecovery": {
+    "settlement": "SLIDE_SYNC_RECOVERY_CANCELLED",
+    "phase": "Room enters closing, before a replacement generation is admitted",
+    "lateReplies": "ignored",
+    "tested": [
+      "normal leave with no recovery reply",
+      "close timeout followed by Room replacement",
+      "new Room recovery succeeds with different appId/slideId"
+    ]
+  }
+}

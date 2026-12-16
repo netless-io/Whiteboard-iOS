@@ -1,4 +1,5 @@
 - name: whiteboard-bridge
   repoPath: ../whiteboard-bridge
-  repoURL: 'https://github.com/netless-io/whiteboard-bridge.git'
-  commit: adc4096e3910052e90db7a0cb2c3fa3422514862
+  # Exact Bridge PR #296 artifact qualified on all three mobile platforms.
+  repoURL: 'https://github.com/Horan-Ding/Whiteboard-bridge.git'
+  commit: 3b2290de334398083d9d9c161581f2d15369ba41

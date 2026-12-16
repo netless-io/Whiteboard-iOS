@@ -23,6 +23,10 @@
 #endif
 
 static NSError *WhiteLifecycleError(NSString *message);
+static NSDictionary *WhiteSlideSyncRecoveryInvalidated(void) {
+    return @{@"__error": @{@"code": @"SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED",
+                           @"message": @"Slide recovery host is no longer available"}};
+}
 
 @interface WebConsoleInteruptScriptHandler: NSObject<WKScriptMessageHandler>
 @property (nonatomic, copy) void (^handler)(WKScriptMessage *message);
@@ -91,6 +95,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic, copy) void (^whitePending)(NSError *);
 @property (nonatomic, strong) NSMutableArray *whiteReady;
 @property (nonatomic, strong) NSMutableArray *whiteCloseCallbacks;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, id> *whiteSlideSyncRecoveries;
 @property (nonatomic, strong) NSError *whiteCloseError;
 @property (nonatomic) BOOL whiteCloseCompleted;
 @property (nonatomic, copy) NSArray *whiteSdkInitArgs;
@@ -108,6 +113,8 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 - (void)whiteContinueAfterFailedLeave:(NSNumber *)generation error:(NSError *)error;
 - (void)whiteRecoverNavigation;
 - (void)whiteNavigationWillChange;
+- (void (^)(id))whiteTrackSlideSyncRecovery:(NSNumber *)generation completion:(void (^)(id))completion;
+- (void)whiteNotifySlideSyncRecoveries:(NSArray *)recoveries error:(NSDictionary *)error;
 
 @property (nonatomic, copy) NSString* customResourceUrl;
 @property (nonatomic, strong) WhiteboardLocalFileResourceLoader *resourceLoader;
@@ -238,11 +245,13 @@ static const NSUInteger WhiteBoardViewDebugLogMaxLength = 2048;
     NSArray *callbacks = _whiteCloseCallbacks.copy;
     void (^pending)(NSError *) = _whitePending;
     NSArray *preparing = _whitePreparationWaiters.copy;
+    NSArray *recoveries = _whiteSlideSyncRecoveries.allValues;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (request) request.failure(WhiteLifecycleError(@"HostInvalid"));
         else if (pending) pending(WhiteLifecycleError(@"HostInvalid"));
         for (void (^callback)(NSError *) in preparing) callback(WhiteLifecycleError(@"HostInvalid"));
         for (void (^callback)(NSError *) in callbacks) callback(nil);
+        for (void (^callback)(id) in recoveries) callback(WhiteSlideSyncRecoveryInvalidated());
     });
 }
 
@@ -440,6 +449,27 @@ static id WhiteLifecycleFailure(NSString *message) {
 - (NSDictionary *)whiteScope:(NSNumber *)generation {
     return @{@"documentId": self.whiteDocument ?: @"", @"generation": generation ?: self.whiteGeneration};
 }
+- (void (^)(id))whiteTrackSlideSyncRecovery:(NSNumber *)generation completion:(void (^)(id))completion {
+    @synchronized (self) {
+        if (![self whiteCurrent:generation]) {
+            completion(WhiteSlideSyncRecoveryInvalidated());
+            return nil;
+        }
+        if (!self.whiteSlideSyncRecoveries) self.whiteSlideSyncRecoveries = [NSMutableDictionary dictionary];
+        NSString *identifier = NSUUID.UUID.UUIDString;
+        self.whiteSlideSyncRecoveries[identifier] = [completion copy];
+        __weak typeof(self) weakSelf = self;
+        return [^(id value) {
+            WhiteBoardView *self = weakSelf;
+            void (^callback)(id);
+            @synchronized (self) {
+                callback = self.whiteSlideSyncRecoveries[identifier];
+                [self.whiteSlideSyncRecoveries removeObjectForKey:identifier];
+            }
+            if (callback) callback(value);
+        } copy];
+    }
+}
 - (void)whiteCall:(NSString *)method arguments:(NSArray *)args generation:(NSNumber *)generation completion:(void (^)(id))completion {
     dispatch_main_async_safe(^{
         if (self.whiteInvalid) { if (completion) completion(WhiteLifecycleFailure(@"HostInvalid")); return; }
@@ -476,6 +506,11 @@ static id WhiteLifecycleFailure(NSString *message) {
         @catch (NSException *exception) { if (completion) completion(WhiteLifecycleFailure(exception.reason ?: @"BridgeCallFailed")); }
     });
 }
+- (void)whiteNotifySlideSyncRecoveries:(NSArray *)recoveries error:(NSDictionary *)error {
+    if (recoveries.count) dispatch_async(dispatch_get_main_queue(), ^{
+        for (void (^callback)(id) in recoveries) callback(error);
+    });
+}
 - (void)whiteFinishLeave:(NSNumber *)generation value:(id)value {
     @synchronized (self) {
         if (![generation isEqual:self.whiteGeneration] || self.whiteCloseCompleted) return;
@@ -504,6 +539,12 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (self.whiteCloseCallbacks) { if (completion) [self.whiteCloseCallbacks addObject:completion]; return; }
         if ([self.whiteState isEqualToString:@"idle"]) { if (completion) completion(nil); return; }
         self.whiteState = @"closing"; self.whiteCloseCallbacks = [NSMutableArray array];
+        // This WebView may be reused; retire its Room's recoveries before the next generation.
+        NSArray *recoveries = self.whiteSlideSyncRecoveries.allValues;
+        [self.whiteSlideSyncRecoveries removeAllObjects];
+        [self whiteNotifySlideSyncRecoveries:recoveries error:@{@"__error": @{
+            @"code": @"SLIDE_SYNC_RECOVERY_CANCELLED", @"message": @"Room is closing"
+        }}];
         if (completion) [self.whiteCloseCallbacks addObject:completion];
         void (^pending)(NSError *) = self.whitePending; self.whitePending = nil;
         if (pending) pending(WhiteLifecycleError(@"Cancelled"));
@@ -539,6 +580,8 @@ static id WhiteLifecycleFailure(NSString *message) {
     @synchronized (self) {
         if (self.whiteInvalid) return;
         self.whiteInvalid = YES; self.whiteState = @"blocked"; [self.whiteReady removeAllObjects];
+        NSArray *recoveries = self.whiteSlideSyncRecoveries.allValues;
+        [self.whiteSlideSyncRecoveries removeAllObjects];
         self.whiteDocumentEpoch++;
         [self whiteFinishPreparation:WhiteLifecycleError(@"HostInvalid")];
         self.whitePrepared = NO;
@@ -547,6 +590,9 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (pending) pending(WhiteLifecycleError(@"HostInvalid"));
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
         for (void (^callback)(NSError *) in callbacks) callback(WhiteLifecycleError(@"HostInvalid"));
+        // Business completion may immediately prepare this WebView again.
+        // Run it after the invalidation and its enclosing teardown have returned.
+        [self whiteNotifySlideSyncRecoveries:recoveries error:WhiteSlideSyncRecoveryInvalidated()];
     }
 }
 // Renderer termination is a completed local teardown, not a failed JS leave.
@@ -1209,6 +1255,10 @@ window.addEventListener('error', function(e) {\
         return;
     }
     if (![self.target whiteCurrent:self.generation]) { if (completion) completion(WhiteLifecycleFailure(@"StaleScope")); return; }
+    if ([method isEqualToString:@"room.recoverSlideSync"] && completion) {
+        completion = [self.target whiteTrackSlideSyncRecovery:self.generation completion:completion];
+        if (!completion) return;
+    }
     [self.target whiteCall:method arguments:args generation:self.generation completion:completion];
 }
 - (void)callHandler:(NSString *)method arguments:(NSArray *)args { [self callHandler:method arguments:args completionHandler:nil]; }

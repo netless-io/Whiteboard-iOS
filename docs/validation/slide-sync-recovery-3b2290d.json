@@ -1,0 +1,193 @@
+{
+  "date": "2026-12-11",
+  "device": {
+    "model": "iPhone 16 Pro",
+    "productType": "iPhone17,1",
+    "reportedOS": "27.2.1"
+  },
+  "nativeRuntimeCommit": "4012e5f0f646a28192cd2dc3e417dcd3d9c07757",
+  "productionObjCTree": "b7da159f5ce4840d6562679a0015b4851bf693f9",
+  "sdkVersion": "2.16.153",
+  "bridgeCommit": "3b2290de334398083d9d9c161581f2d15369ba41",
+  "appSlide": "0.2.112",
+  "windowManager": "1.0.30",
+  "whiteWebSdk": "2.16.66",
+  "artifact": {
+    "artifact": "whiteboard-ios-pr107-xcode-debug-signed-3b2290d.ipa",
+    "sha256": "92349a104200d0c12db198d7bccaf043880b46aafcd6e986cdd9296461a3dd8e",
+    "signed": true,
+    "signingMethod": "Xcode automatic development signing",
+    "build": "4",
+    "matchedBridgeFiles": 13
+  },
+  "runtimeAssets": [
+    {
+      "path": "3b2290d",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "appliance-worker-full-source.225089dc.js",
+      "bytes": 1224362,
+      "sha256": "a0e5aae1954f349df245ab35848ca2e6f4e5def95ad2f7213bc40538a3b0cbd2"
+    },
+    {
+      "path": "appliance-worker-sub-source.2085f172.js",
+      "bytes": 1075783,
+      "sha256": "0214490a8ea9e28e45deecccb4b82bf08c45f84fb36fc7d2cbfa3b7caf29bcfd"
+    },
+    {
+      "path": "index.html",
+      "bytes": 761,
+      "sha256": "be7addf8f5ff38d73400dee5c6525ed8abfeb68dd43f254dba46107b02373f4d"
+    },
+    {
+      "path": "main.9c6bd8cf.js",
+      "bytes": 1038024,
+      "sha256": "011c369057854f12fce0f2f9f8085c8b6604bb7012a0462de94d42e495321b74"
+    },
+    {
+      "path": "main.css",
+      "bytes": 109,
+      "sha256": "de8a7bfe30820a70aa7cd138417f395cf7217d34db7e4840f91a73af1839058c"
+    },
+    {
+      "path": "netless.57c5469d.js",
+      "bytes": 5385050,
+      "sha256": "42af5f5a093b34ae7f69bc136b9b11d061b7ee732d736b818e3a246dfde8875e"
+    },
+    {
+      "path": "netless.css",
+      "bytes": 88185,
+      "sha256": "9ae25c8d357ae142d9cb39bc3453e968194cfc2ab1bdd259948cef96177d733a"
+    },
+    {
+      "path": "runtime.bba5318e.js",
+      "bytes": 3702,
+      "sha256": "a3a3a3adc9eb3526a9badec4136aa382f86d9994672ddcb780f942fa34da8af8"
+    },
+    {
+      "path": "vendor.7511a8e5.js",
+      "bytes": 2731008,
+      "sha256": "c4c5e9b48e9243a4aaf29edaa94b1edfb73d54cce6c64cb8fa4731f36746806b"
+    },
+    {
+      "path": "vendor.css",
+      "bytes": 39894,
+      "sha256": "518a7903e963337e10a3dd58cdb02c30c6427a60a8f80fb709abb437c347008c"
+    },
+    {
+      "path": "video.7dc72248.js",
+      "bytes": 410064,
+      "sha256": "10e70a1ac4350f8f6200151f10a57b9a024858216486b459b845b5a3ada3330d"
+    },
+    {
+      "path": "web-sdk.b6a88128.js",
+      "bytes": 1395179,
+      "sha256": "5c105a173cf579736440d0c6a871a0d13ffea6577bf9793069640afd493ce237"
+    }
+  ],
+  "tests": [
+    {
+      "mode": "recover",
+      "status": "passed",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "studentWritable": false,
+        "mainThread": true
+      },
+      "heldRequests": 0,
+      "completionBeforeTurns": null,
+      "teacherPages": [],
+      "recoveryCode": "recovered",
+      "studentPage": 4,
+      "initialWebViewVisibility": {
+        "visibility": "visible",
+        "hidden": false
+      },
+      "finalWebViewVisibility": {
+        "visibility": "visible",
+        "hidden": false
+      },
+      "screenshotSha256": "1f6f3230f2bca6f7971d422caf16b0bd5f180a26ee476c84f6135046f8e36e89"
+    },
+    {
+      "mode": "follow",
+      "status": "passed",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "studentWritable": false,
+        "mainThread": true
+      },
+      "heldRequests": 1,
+      "completionBeforeTurns": false,
+      "teacherPages": [
+        5,
+        6
+      ],
+      "recoveryCode": "SLIDE_SYNC_RECOVERY_CANCELLED",
+      "studentPage": 6,
+      "initialWebViewVisibility": {
+        "visibility": "visible",
+        "hidden": false
+      },
+      "finalWebViewVisibility": {
+        "visibility": "visible",
+        "hidden": false
+      },
+      "screenshotSha256": "29f1de9184a861af4673a56771689c74644d1e2235d8dda3dc6d5e8cd3005bb8"
+    }
+  ],
+  "passed": 2,
+  "failed": 0,
+  "visualVerification": "Both actual WKWebView screenshots inspected: page 4 学习小目标, page 6 故事新说.",
+  "cleanup": {
+    "roomsDisabled": 10,
+    "recordingEnabled": false,
+    "deviceRoomFixtureAbsent": true,
+    "localRoomFixturesRemaining": 0,
+    "adbForwardsRemaining": 0,
+    "usbProxyStopped": true,
+    "teacherEmulatorStopped": true,
+    "qaAppKeptInstalled": true
+  },
+  "offlineTests": {
+    "passed": [
+      "test-action-queue.py",
+      "test-preload-completion.py",
+      "test-slide-error-contract.py",
+      "test-room-initialization-progress.py"
+    ],
+    "notExecutedToCompletion": [
+      {
+        "suite": "test-preparation-reentry.py",
+        "reason": "Existing Foundation fixture omits whiteRecoverNavigation declaration; initial hardcoded workspace paths were resolved in-memory without editing SDK."
+      }
+    ],
+    "harnessAdaptations": [
+      "Preload test uses the already resolved White_YYModel 1.0.7 Swift package instead of missing CocoaPods files."
+    ],
+    "productionSourceUnchanged": true
+  },
+  "coverageLimits": [
+    "Controlled HTTP 503 only for page-4 JSON; no whole-device network outage acceptance.",
+    "Default 150-second lazy setup timeout not exercised on a physical device.",
+    "WB-489 renderStart/renderEnd APIs are outside this validation."
+  ],
+  "harnessNotes": [
+    "Xcode automatic signing build 4 is the final accepted artifact; the manually signed build3 ordinary recovery remains archived and is excluded from final pass totals.",
+    "iOS reported UIApplicationStateInactive=1 while the key WebView was visible. The harness checks an attached key window and actual WebView visibility before/after rendering instead of requiring the global active flag.",
+    "An earlier test stopped on five total observed fetches. The final follow run observes the actual JS-to-Native callback and records it after four controlled failures; the full request/callback trace is retained in ios-follow.json. No SDK retry behavior was changed.",
+    "The native fixture removal expression serializes numeric1, so the previous harness strict true check incorrectly reported false. Final device file-service listing verifies the fixture is absent.",
+    "Pre-SDK signing/trust/foreground test failures are retained locally and excluded from acceptance."
+  ],
+  "sourceEquivalence": "This PR update changes embedded resources, the pin, Demo project source membership and documentation. Production SDK Objective-C tree remains b7da159f5ce4840d6562679a0015b4851bf693f9, identical to the tested Native source."
+}
