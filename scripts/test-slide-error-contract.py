@@ -8,15 +8,19 @@ source = (repo / 'Whiteboard/Classes/Displayer/WhiteCommonCallbacks.m').read_tex
 start = source.index('    if (dict && [dict[@"type"] isEqualToString:@"@slide/_error_"])')
 end = source.index('    if ([dict[@"name"] isEqualToString:@"backgroundImageLoad"]', start)
 branch = source[start:end]
+helpers = source[source.index('static NSString *WhiteSlideAppId'):source.index('@implementation WhiteRoomInitializationProgressEvent')]
+render = source[source.index('- (NSString *)slideRenderStart:'):source.index('- (NSString *)slidePageStateChanged:')]
 fixture = r'''
 #import <Foundation/Foundation.h>
 #import <math.h>
 #import "WhiteSlideDelegate.h"
+HELPERS
 @interface WhiteCommonCallbacks : NSObject
 @property (weak) id<WhiteSlideDelegate> slideDelegate;
 - (NSString *)postMessage:(NSDictionary *)dict;
 @end
 @implementation WhiteCommonCallbacks
+RENDER
 - (NSString *)postMessage:(NSDictionary *)dict { BRANCH return @""; }
 @end
 @interface Listener : NSObject <WhiteSlideDelegate>
@@ -30,6 +34,22 @@ fixture = r'''
 - (void)onSlideError:(WhiteSlideErrorType)type errorMessage:(NSString *)message slideId:(NSString *)identifier slideIndex:(NSInteger)index {
  self.type=type;self.index=index;self.calls++;
  self.message=message;self.identifier=identifier;
+}
+@end
+@interface RenderListener : Listener
+@property (copy) NSString *window;
+@property NSUInteger starts;
+@property NSUInteger ends;
+@end
+@implementation RenderListener
+- (void)onSlideRenderStart:(NSString *)appId pageIndex:(NSInteger)pageIndex {
+ self.starts++; self.window=appId; self.index=pageIndex;
+}
+- (void)onSlideRenderEnd:(NSString *)appId pageIndex:(NSInteger)pageIndex {
+ self.ends++; self.window=appId; self.index=pageIndex;
+}
+- (void)onSlideError:(WhiteSlideErrorType)type errorMessage:(NSString *)message slideId:(NSString *)identifier slideIndex:(NSInteger)index appId:(NSString *)appId {
+ self.window=appId; self.index=index;
 }
 @end
 static void emit(WhiteCommonCallbacks *receiver, NSDictionary *input) {
@@ -65,8 +85,21 @@ int main(void) { @autoreleasepool {
  wire[@"errorMsg"]=@"render failed";[wire removeObjectForKey:@"slideId"];emit(receiver,wire);
  NSCAssert([listener.message isEqual:@"render failed"] && [listener.identifier isEqual:@""],@"missing slide ID normalized");
  puts("PASS 32 production Objective-C Slide-error JSON scenarios");
+ RenderListener *renderListener=[RenderListener new];receiver.slideDelegate=renderListener;
+ NSDictionary *event=@{@"appId":@"window-a",@"pageIndex":@1};
+ [receiver slideRenderStart:event]; [receiver slideRenderEnd:event];
+ for(id value in @[NSNull.null,@YES,@NO,@"2",@1.5,@0,@-1,@2147483648LL]) {
+  [receiver slideRenderStart:@{@"appId":@"window-a",@"pageIndex":value}];
+ }
+ [receiver slideRenderEnd:@{@"appId":@" ",@"pageIndex":@2}];
+ NSCAssert(renderListener.starts==1 && renderListener.ends==1 && renderListener.index==1 && [renderListener.window isEqual:@"window-a"],@"only valid render events delivered");
+ wire[@"appId"]=@"window-b"; wire[@"slideIndex"]=@2; emit(receiver,wire);
+ NSCAssert([renderListener.window isEqual:@"window-b"] && renderListener.index==2 && !renderListener.calls,@"window-aware selector takes precedence");
+ [wire removeObjectForKey:@"appId"]; emit(receiver,wire);
+ NSCAssert(!renderListener.window && !renderListener.calls,@"unknown window remains nil");
+ puts("PASS render callbacks and window-aware error dispatch");
 }return 0;}
-'''.replace('BRANCH', branch)
+'''.replace('BRANCH', branch).replace('HELPERS', helpers).replace('RENDER', render)
 with tempfile.TemporaryDirectory(prefix='whiteboard-slide-error-') as directory:
     file = Path(directory) / 'test.m'
     file.write_text(fixture)

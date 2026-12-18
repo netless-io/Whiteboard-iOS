@@ -631,7 +631,9 @@ static id WhiteLifecycleFailure(NSString *message) {
         [method isEqualToString:@"room.fireActionQueueError"] || [method isEqualToString:@"room.fireActionFrameResult"];
     if (isRoomQueueEvent && (![scope[@"generation"] unsignedLongLongValue] ||
                             [self.whiteState isEqualToString:@"idle"])) return @"{\"code\":0}";
-    if ([method isEqualToString:@"sdk.roomInitializationProgress"] &&
+    BOOL isJoiningOrActiveEvent = [method isEqualToString:@"sdk.roomInitializationProgress"] ||
+        [method isEqualToString:@"sdk.slideRenderStart"] || [method isEqualToString:@"sdk.slideRenderEnd"];
+    if (isJoiningOrActiveEvent &&
         (![scope[@"generation"] unsignedLongLongValue] ||
          !([self.whiteState isEqualToString:@"joining"] || [self.whiteState isEqualToString:@"active"]))) return @"{\"code\":0}";
     if ([method isEqualToString:@"sdk.lifecycleState"]) {

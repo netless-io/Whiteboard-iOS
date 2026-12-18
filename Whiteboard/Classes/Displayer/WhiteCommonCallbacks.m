@@ -8,6 +8,23 @@
 #import "WhiteCommonCallbacks.h"
 #import <math.h>
 
+static NSString *WhiteSlideAppId(id value)
+{
+    if (![value isKindOfClass:NSString.class] ||
+        ![value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) {
+        return nil;
+    }
+    return value;
+}
+
+static NSInteger WhiteSlideIndex(id value)
+{
+    if (![value isKindOfClass:NSNumber.class] ||
+        CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return -1;
+    double index = [value doubleValue];
+    return index >= 0 && index <= INT32_MAX && index == floor(index) ? (NSInteger)index : -1;
+}
+
 @implementation WhiteRoomInitializationProgressEvent
 - (instancetype)initWithDictionary:(NSDictionary *)dictionary {
     if (![dictionary isKindOfClass:NSDictionary.class] ||
@@ -192,6 +209,32 @@
     return @"";
 }
 
+- (NSString *)slideRenderStart:(NSDictionary *)info
+{
+    [self dispatchSlideRender:info started:YES];
+    return @"";
+}
+
+- (NSString *)slideRenderEnd:(NSDictionary *)info
+{
+    [self dispatchSlideRender:info started:NO];
+    return @"";
+}
+
+- (void)dispatchSlideRender:(NSDictionary *)info started:(BOOL)started
+{
+    if (![info isKindOfClass:NSDictionary.class]) return;
+    NSString *appId = WhiteSlideAppId(info[@"appId"]);
+    NSInteger pageIndex = WhiteSlideIndex(info[@"pageIndex"]);
+    if (appId == nil || pageIndex < 1) return;
+    id<WhiteSlideDelegate> delegate = self.slideDelegate;
+    if (started && [delegate respondsToSelector:@selector(onSlideRenderStart:pageIndex:)]) {
+        [delegate onSlideRenderStart:appId pageIndex:pageIndex];
+    } else if (!started && [delegate respondsToSelector:@selector(onSlideRenderEnd:pageIndex:)]) {
+        [delegate onSlideRenderEnd:appId pageIndex:pageIndex];
+    }
+}
+
 - (NSString *)slidePageStateChanged:(NSDictionary *)info
 {
     if ([self.slideDelegate respondsToSelector:@selector(onSlidePageStateChanged:page:pageCount:)]) {
@@ -279,17 +322,15 @@
         id rawSlideId = dict[@"slideId"];
         NSString *errorMsg = [rawErrorMsg isKindOfClass:NSString.class] ? rawErrorMsg : @"";
         NSString *slideId = [rawSlideId isKindOfClass:NSString.class] ? rawSlideId : @"";
-        NSInteger slideIndex = -1;
-        NSNumber* slideIndexNumber = dict[@"slideIndex"];
-        if ([slideIndexNumber isKindOfClass:NSNumber.class] &&
-            CFGetTypeID((__bridge CFTypeRef)slideIndexNumber) != CFBooleanGetTypeID()) {
-            double value = slideIndexNumber.doubleValue;
-            if (isfinite(value) && value >= 0 && value <= INT32_MAX && value == floor(value)) {
-                slideIndex = (NSInteger)value;
-            }
+        NSInteger slideIndex = WhiteSlideIndex(dict[@"slideIndex"]);
+        id<WhiteSlideDelegate> delegate = self.slideDelegate;
+        if ([delegate respondsToSelector:@selector(onSlideError:errorMessage:slideId:slideIndex:appId:)]) {
+            [delegate onSlideError:errorType errorMessage:errorMsg slideId:slideId slideIndex:slideIndex
+                             appId:WhiteSlideAppId(dict[@"appId"])];
+            return @"";
         }
-        if ([self.slideDelegate respondsToSelector:@selector(onSlideError:errorMessage:slideId:slideIndex:)]) {
-            [self.slideDelegate onSlideError:errorType errorMessage:errorMsg slideId:slideId slideIndex:slideIndex];
+        if ([delegate respondsToSelector:@selector(onSlideError:errorMessage:slideId:slideIndex:)]) {
+            [delegate onSlideError:errorType errorMessage:errorMsg slideId:slideId slideIndex:slideIndex];
             return @"";
         }
     }

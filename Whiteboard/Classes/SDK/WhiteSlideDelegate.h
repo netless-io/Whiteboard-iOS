@@ -59,6 +59,19 @@ typedef void (^SlideUrlInterrupterCallback)(NSString * _Nullable result);
 /** 未识别的错误类型映射为 UNKNOWN；slideIndex 保留底层 0，缺失或无效时为 -1。 */
 - (void)onSlideError:(WhiteSlideErrorType)slideError errorMessage:(NSString *)errorMessage slideId:(NSString *)slideId slideIndex:(NSInteger)slideIndex;
 
+/** appId 为出错的课件窗口 ID，无法确定窗口时为 nil。实现后优先于原错误回调。 */
+- (void)onSlideError:(WhiteSlideErrorType)slideError
+       errorMessage:(NSString *)errorMessage
+            slideId:(NSString *)slideId
+         slideIndex:(NSInteger)slideIndex
+              appId:(NSString * _Nullable)appId;
+
+/** 本端开始渲染指定课件页，pageIndex 从 1 开始。 */
+- (void)onSlideRenderStart:(NSString *)appId pageIndex:(NSInteger)pageIndex;
+
+/** 本端成功渲染指定课件页，pageIndex 从 1 开始。 */
+- (void)onSlideRenderEnd:(NSString *)appId pageIndex:(NSInteger)pageIndex;
+
 /**
  Slide 页面状态变化回调。
 
