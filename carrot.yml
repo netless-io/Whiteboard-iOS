@@ -1,5 +1,5 @@
 - name: whiteboard-bridge
   repoPath: ../whiteboard-bridge
-  # WB-489: local Slide render callbacks, app-slide 0.2.113 with Slide 1.4.68.
+  # WB-489/WB-503: Slide callbacks and legacy WebView font request compatibility.
   repoURL: 'https://github.com/netless-io/Whiteboard-bridge.git'
-  commit: 1731d818d13430e27b30e1fbd0681b90302ce4f6
+  commit: f39a948b1cab04f73921eb75b432b50c230014ce
