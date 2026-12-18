@@ -8,10 +8,15 @@
 #import <XCTest/XCTest.h>
 #import <Whiteboard/Whiteboard.h>
 
+@interface WhiteCommonCallbacks (SlideCallbackTests)
+- (NSString *)postMessage:(NSString *)message;
+@end
+
 @interface SlideResourceMaxRetriesMockDelegate : NSObject<WhiteSlideDelegate>
 @property (nonatomic, assign) BOOL didCallSlideResourceMaxRetries;
 @property (nonatomic, copy) NSString *url;
 @property (nonatomic, strong) NSError *error;
+@property (nonatomic, assign) NSUInteger legacySlideErrors;
 @end
 
 @implementation SlideResourceMaxRetriesMockDelegate
@@ -21,6 +26,39 @@
     self.didCallSlideResourceMaxRetries = YES;
     self.url = url;
     self.error = error;
+}
+
+- (void)onSlideError:(WhiteSlideErrorType)type errorMessage:(NSString *)message
+            slideId:(NSString *)slideId slideIndex:(NSInteger)slideIndex
+{
+    self.legacySlideErrors++;
+}
+
+@end
+
+@interface SlideRenderMockDelegate : SlideResourceMaxRetriesMockDelegate
+@property (nonatomic, strong) NSMutableArray<NSArray *> *renders;
+@property (nonatomic, copy, nullable) NSString *errorAppId;
+@property (nonatomic, assign) NSUInteger extendedSlideErrors;
+@end
+
+@implementation SlideRenderMockDelegate
+
+- (void)onSlideRenderStart:(NSString *)appId pageIndex:(NSInteger)pageIndex
+{
+    [self.renders addObject:@[@"start", appId, @(pageIndex)]];
+}
+
+- (void)onSlideRenderEnd:(NSString *)appId pageIndex:(NSInteger)pageIndex
+{
+    [self.renders addObject:@[@"end", appId, @(pageIndex)]];
+}
+
+- (void)onSlideError:(WhiteSlideErrorType)type errorMessage:(NSString *)message
+            slideId:(NSString *)slideId slideIndex:(NSInteger)slideIndex appId:(NSString *)appId
+{
+    self.extendedSlideErrors++;
+    self.errorAppId = appId;
 }
 
 @end
@@ -145,6 +183,41 @@
     XCTAssertNotNil(slideDelegate.error);
     XCTAssertEqualObjects(slideDelegate.error.localizedDescription, message);
     XCTAssertEqualObjects(slideDelegate.error.userInfo[NSDebugDescriptionErrorKey], jsStack);
+}
+
+- (void)testSlideRenderCallbacksValidateWindowAndOneBasedPage
+{
+    WhiteCommonCallbacks *callbacks = [WhiteCommonCallbacks new];
+    SlideRenderMockDelegate *delegate = [SlideRenderMockDelegate new];
+    delegate.renders = [NSMutableArray array];
+    callbacks.slideDelegate = delegate;
+    [callbacks slideRenderStart:@{@"appId": @"window-a", @"pageIndex": @1}];
+    [callbacks slideRenderEnd:@{@"appId": @"window-a", @"pageIndex": @1}];
+    for (id invalid in @[@YES, @0, @(-1), @1.5, @"2", @(INT64_MAX), NSNull.null]) {
+        [callbacks slideRenderStart:@{@"appId": @"window-a", @"pageIndex": invalid}];
+    }
+    [callbacks slideRenderEnd:@{@"appId": @"  ", @"pageIndex": @1}];
+    NSArray *expected = @[@[@"start", @"window-a", @1], @[@"end", @"window-a", @1]];
+    XCTAssertEqualObjects(delegate.renders, expected);
+}
+
+- (void)testSlideErrorDispatchPrefersWindowAwareSelectorAndStillSupportsLegacy
+{
+    WhiteCommonCallbacks *callbacks = [WhiteCommonCallbacks new];
+    SlideRenderMockDelegate *extended = [SlideRenderMockDelegate new];
+    callbacks.slideDelegate = extended;
+    NSString *event = @"{\"type\":\"@slide/_error_\",\"appId\":\"window-a\",\"slideId\":\"slide-a\",\"slideIndex\":1}";
+    [callbacks postMessage:event];
+    XCTAssertEqualObjects(extended.errorAppId, @"window-a");
+    [callbacks postMessage:@"{\"type\":\"@slide/_error_\",\"slideId\":\"slide-a\",\"slideIndex\":1}"];
+    XCTAssertNil(extended.errorAppId);
+    XCTAssertEqual(extended.extendedSlideErrors, 2u);
+    XCTAssertEqual(extended.legacySlideErrors, 0u);
+
+    SlideResourceMaxRetriesMockDelegate *legacy = [SlideResourceMaxRetriesMockDelegate new];
+    callbacks.slideDelegate = legacy;
+    [callbacks postMessage:event];
+    XCTAssertEqual(legacy.legacySlideErrors, 1u);
 }
 
 @end

@@ -185,6 +185,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)roomInitializationProgress:(NSDictionary *)info;
 - (NSString *)logger:(NSDictionary *)log;
 - (NSString *)unifiedPageStateChange:(NSDictionary *)info;
+- (NSString *)slideRenderStart:(NSDictionary *)info;
+- (NSString *)slideRenderEnd:(NSDictionary *)info;
 
 @end
 
