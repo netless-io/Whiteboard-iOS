@@ -1,3 +1,9 @@
+## [2.16.155] - 2026-12-18
+
+- Deliver local Slide render start/end callbacks and the affected window ID in Slide errors.
+- Support cancellation of font requests on older WebViews.
+- Embed Bridge f39a948 with app-slide 0.2.113 and White Web SDK 2.16.66.
+
 ## [2.16.154] - 2026-12-17
 
 - Keep participants on the same slide when the presenter advances again as the last animation ends.
