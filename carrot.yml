@@ -1,5 +1,5 @@
 - name: whiteboard-bridge
   repoPath: ../whiteboard-bridge
-  # WB-489/WB-503: Slide callbacks and legacy WebView font request compatibility.
+  # Appliance Plugin 1.1.53 and WindowManager 1.0.31.
   repoURL: 'https://github.com/netless-io/Whiteboard-bridge.git'
-  commit: f39a948b1cab04f73921eb75b432b50c230014ce
+  commit: bec9ff54ba367d8f6ce84b534a4b41499e1637df
