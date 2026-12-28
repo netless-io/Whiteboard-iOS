@@ -640,9 +640,10 @@ static id WhiteLifecycleFailure(NSString *message) {
     if ([method isEqualToString:@"sdk.documentNavigating"]) {
         [self whiteNavigationWillChange]; return @"{\"code\":0}";
     }
-    BOOL isRoomQueueEvent = [method isEqualToString:@"room.fireIllusionQueuePressure"] ||
-        [method isEqualToString:@"room.fireActionQueueError"] || [method isEqualToString:@"room.fireActionFrameResult"];
-    if (isRoomQueueEvent && (![scope[@"generation"] unsignedLongLongValue] ||
+    BOOL isScopedRoomEvent = [method isEqualToString:@"room.fireIllusionQueuePressure"] ||
+        [method isEqualToString:@"room.fireActionQueueError"] || [method isEqualToString:@"room.fireActionFrameResult"] ||
+        [method isEqualToString:@"room.fireNoteDrainError"] || [method isEqualToString:@"room.fireViewStorageDeleteError"];
+    if (isScopedRoomEvent && (![scope[@"generation"] unsignedLongLongValue] ||
                             [self.whiteState isEqualToString:@"idle"])) return @"{\"code\":0}";
     BOOL isJoiningOrActiveEvent = [method isEqualToString:@"sdk.roomInitializationProgress"] ||
         [method isEqualToString:@"sdk.slideRenderStart"] || [method isEqualToString:@"sdk.slideRenderEnd"];

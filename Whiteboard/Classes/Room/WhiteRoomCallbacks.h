@@ -72,6 +72,20 @@ typedef NS_ENUM(NSInteger, WhiteRoomPhase) {
 
 @class WhiteRoomState, WhiteEvent, WhiteUnifiedPageStateChange;
 
+@interface WhiteNoteDrainErrorEvent : NSObject
+@property(nonatomic, copy, readonly, nonnull) NSString *reason;
+@property(nonatomic, copy, readonly, nonnull) NSString *kind;
+@property(nonatomic, copy, readonly, nonnull) NSString *stage;
+@property(nonatomic, copy, readonly, nonnull) NSArray<NSString *> *failureReasons;
+@end
+
+@interface WhiteViewStorageDeleteErrorEvent : NSObject
+@property(nonatomic, copy, readonly, nonnull) NSString *viewId;
+@property(nonatomic, copy, readonly, nonnull) NSString *stage;
+@property(nonatomic, copy, readonly, nonnull) NSString *reason;
+@property(nonatomic, copy, readonly, nullable) NSString *delivery;
+@end
+
 /** 房间事件回调。*/
 @protocol WhiteRoomCallbackDelegate <NSObject>
 
@@ -80,6 +94,8 @@ typedef NS_ENUM(NSInteger, WhiteRoomPhase) {
 - (void)onIllusionQueuePressure:(WhiteIllusionQueuePressureEvent * _Nonnull)event;
 - (void)onActionQueueError:(WhiteActionQueueErrorEvent * _Nonnull)event;
 - (void)onActionFrameResult:(WhiteActionFrameResultEvent * _Nonnull)event;
+- (void)onNoteDrainError:(WhiteNoteDrainErrorEvent * _Nonnull)event;
+- (void)onViewStorageDeleteError:(WhiteViewStorageDeleteErrorEvent * _Nonnull)event;
 
 /** 房间连接状态发生变化回调。
  @param phase 房间的连接状态，详见 [WhiteRoomPhase](WhiteRoomPhase)。

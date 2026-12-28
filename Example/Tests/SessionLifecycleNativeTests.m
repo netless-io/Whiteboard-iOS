@@ -466,6 +466,7 @@ static NSString * const SessionRoomToken = @"";
 // Unit transport: exercises the production owner without a real SDK or server.
 @interface WhiteBoardView (LifecycleTestTimeout)
 - (void)whiteFinishLeave:(NSNumber *)generation attempt:(NSUInteger)attempt value:(id)value;
+- (NSString *)call:(NSString *)method :(NSString *)arguments;
 @end
 
 @interface LifecycleUnitBoard : WhiteBoardView
@@ -527,6 +528,12 @@ static NSString * const SessionRoomToken = @"";
 - (void)firePhaseChanged:(WhiteRoomPhase)phase { [self.events addObject:@[@"phase",@(phase)]];if(self.onPhase)self.onPhase(); }
 - (void)fireDisconnectWithError:(NSString *)error { [self.events addObject:@[@"disconnect",error]]; }
 - (void)throwError:(NSError *)error { [self.events addObject:@[@"common",@(error.code)]]; }
+- (void)onNoteDrainError:(WhiteNoteDrainErrorEvent *)event {
+    [self.events addObject:@[event.reason,event.kind,event.stage,event.failureReasons]];
+}
+- (void)onViewStorageDeleteError:(WhiteViewStorageDeleteErrorEvent *)event {
+    [self.events addObject:@[event.viewId,event.stage,event.reason,event.delivery ?: NSNull.null]];
+}
 @end
 
 @implementation SessionLifecycleOwnerTests
@@ -535,6 +542,30 @@ static NSString * const SessionRoomToken = @"";
     board.room=room;board.roomCallbacks=[WhiteRoomCallbacks new];board.roomCallbacks.room=room;board.roomCallbacks.delegate=delegate;
     board.commonCallbacks=[WhiteCommonCallbacks new];board.commonCallbacks.delegate=delegate;
     [room updatePhase:WhiteRoomPhaseConnected];return room;
+}
+- (void)testScopedApplianceStorageErrorsAreDeliveredDuringLeave {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];[self activate:board key:NSUUID.UUID.UUIDString];
+    LifecycleRendererCounter *delegate=[LifecycleRendererCounter new];
+    WhiteRoom *room=[self rendererRoom:board delegate:delegate];
+    [board addJavascriptObject:board.roomCallbacks namespace:@"room"];
+    [delegate.events removeAllObjects];
+    board.holdLeave=YES;[board whiteLeave:@1 completion:nil];
+    NSString *document=[board valueForKey:@"whiteDocument"];
+    void (^emit)(NSString *, NSNumber *, NSString *)=^(NSString *method,NSNumber *generation,NSString *payload) {
+        NSDictionary *argument=@{@"data":@{@"scope":@{@"documentId":document,@"generation":generation},@"value":payload}};
+        NSData *json=[NSJSONSerialization dataWithJSONObject:argument options:0 error:nil];
+        [board call:method :[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
+    };
+    NSString *drain=@"{\"reason\":\"disconnect\",\"kind\":\"timeout\",\"stage\":\"sdk\",\"failureReasons\":[\"drain timed out\"]}";
+    NSString *deletion=@"{\"viewId\":\"app-1\",\"stage\":\"sdk\",\"reason\":\"not-connected\",\"delivery\":\"not-sent\"}";
+    emit(@"room.fireNoteDrainError",@2,drain);
+    emit(@"room.fireViewStorageDeleteError",@0,deletion);
+    emit(@"room.fireNoteDrainError",@1,drain);
+    emit(@"room.fireViewStorageDeleteError",@1,deletion);
+    XCTAssertEqualObjects(delegate.events,(@[@[@"disconnect",@"timeout",@"sdk",@[@"drain timed out"]],
+                                             @[@"app-1",@"sdk",@"not-connected",@"not-sent"]]));
+    XCTAssertNotNil(room);
+    [board whiteDestroy];
 }
 - (void)testRendererTerminationNotifiesOnceAfterLocalTeardown {
     LifecycleUnitBoard *board=[LifecycleUnitBoard new];LifecycleRendererCounter *counter=[LifecycleRendererCounter new];
