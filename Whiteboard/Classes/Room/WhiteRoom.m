@@ -166,9 +166,9 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
             NSData *data = [value isKindOfClass:NSString.class] ? [value dataUsingEncoding:NSUTF8StringEncoding] : nil;
             NSDictionary *result = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
             NSString *code = result[@"__error"][@"code"];
-            if ([code isEqual:@"LeaveRetryable"] || [code isEqual:@"LeavePending"]) {
+            if ([code isEqual:@"LeaveRetryable"]) {
                 self.disconnectedBySelf = NO;
-            } else {
+            } else if (![code isEqual:@"LeavePending"]) {
                 // The room may outlive the WebView binding after disconnect.
                 [self.applePencilDrawHandler invalidate];
                 self.applePencilDrawHandler = nil;
