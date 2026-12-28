@@ -542,14 +542,31 @@ static id WhiteLifecycleFailure(NSString *message) {
         [self whiteLeave:nil completion:completion];
     });
 }
+- (void)whiteReportPendingLeaveTimeout:(NSNumber *)generation attempt:(NSUInteger)attempt {
+    @synchronized (self) {
+        if (![generation isEqual:self.whiteGeneration] || attempt != self.whiteCloseAttempt || !self.whiteCloseCallbacks) return;
+        NSError *timeout = [NSError errorWithDomain:@"WhiteLifecycle" code:-1100
+                                           userInfo:@{NSLocalizedDescriptionKey: @"LeaveTimeout", @"code": @"LeavePending"}];
+        self.whiteCloseError = timeout;
+        NSArray *callbacks = self.whiteCloseCallbacks.copy;
+        [self.whiteCloseCallbacks removeAllObjects];
+        for (void (^callback)(NSError *) in callbacks) callback(timeout);
+    }
+}
 - (void)whiteLeave:(NSNumber *)generation completion:(void (^)(NSError *))completion {
     @synchronized (self) {
         generation = generation ?: self.whiteGeneration;
         if (self.whiteDestroyed) { if (completion) completion(nil); return; }
         if (self.whiteInvalid || ![generation isEqual:self.whiteGeneration]) { if (completion) completion(WhiteLifecycleError(@"StaleScope")); return; }
         if (self.whiteCloseCompleted) { if (completion) completion(self.whiteCloseError); return; }
-        if (self.whiteCloseCallbacks) { if (completion) [self.whiteCloseCallbacks addObject:completion]; return; }
+        if (self.whiteCloseCallbacks) {
+            if (completion && self.whiteCloseError) completion(self.whiteCloseError);
+            else if (completion) [self.whiteCloseCallbacks addObject:completion];
+            return;
+        }
         if ([self.whiteState isEqualToString:@"idle"]) { if (completion) completion(nil); return; }
+        BOOL wasActive = [self.whiteState isEqualToString:@"active"];
+        self.whiteCloseError = nil;
         self.whiteState = @"closing"; self.whiteCloseCallbacks = [NSMutableArray array];
         NSUInteger attempt = ++self.whiteCloseAttempt;
         // This WebView may be reused; retire its Room's recoveries before the next generation.
@@ -564,7 +581,8 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (pending) [self whiteCancelPreparation];
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            [weakSelf whiteFinishLeave:generation attempt:attempt value:WhiteLifecycleFailure(@"LeaveTimeout")];
+            if (wasActive) [weakSelf whiteReportPendingLeaveTimeout:generation attempt:attempt];
+            else [weakSelf whiteFinishLeave:generation attempt:attempt value:WhiteLifecycleFailure(@"LeaveTimeout")];
         });
         @try {
             [self whiteCall:@"sdk.leaveRoom" arguments:nil generation:generation completion:^(id value) {

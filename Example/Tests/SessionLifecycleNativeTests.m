@@ -466,6 +466,7 @@ static NSString * const SessionRoomToken = @"";
 // Unit transport: exercises the production owner without a real SDK or server.
 @interface WhiteBoardView (LifecycleTestTimeout)
 - (void)whiteFinishLeave:(NSNumber *)generation attempt:(NSUInteger)attempt value:(id)value;
+- (void)whiteReportPendingLeaveTimeout:(NSNumber *)generation attempt:(NSUInteger)attempt;
 - (NSString *)call:(NSString *)method :(NSString *)arguments;
 @end
 
@@ -635,6 +636,35 @@ static NSString * const SessionRoomToken = @"";
         board.leaveReply();
     });
     [self waitForExpectations:@[closed] timeout:2];[board whiteDestroy];
+}
+- (void)testNativeLeaveDeadlineWaitsForAuthoritativeBridgeReply {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];[self activate:board key:NSUUID.UUID.UUIDString];
+    board.holdLeave=YES;
+    board.leaveError=@"{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK rejection\"}}";
+    XCTestExpectation *timedOut=[self expectationWithDescription:@"pending leave deadline"];
+    __block NSUInteger replies=0;
+    [board whiteLeave:@1 completion:^(NSError *error) {
+        XCTAssertEqualObjects(error.userInfo[@"code"],@"LeavePending");
+        replies++;
+        [timedOut fulfill];
+    }];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSUInteger attempt=[[board valueForKey:@"whiteCloseAttempt"] unsignedIntegerValue];
+        [board whiteReportPendingLeaveTimeout:@1 attempt:attempt];
+        XCTAssertFalse([board whiteCurrent:@1]);
+        [board whiteLeave:@1 completion:^(NSError *error) {
+            XCTAssertEqualObjects(error.userInfo[@"code"],@"LeavePending");
+        }];
+        XCTAssertEqual(board.leaves,1);
+        board.leaveReply();
+        XCTAssertEqual(replies,1);
+        XCTAssertTrue([board whiteCurrent:@1]);
+    });
+    [self waitForExpectations:@[timedOut] timeout:2];
+    board.holdLeave=NO;board.leaveError=nil;
+    XCTestExpectation *closed=[self expectationWithDescription:@"second explicit leave"];
+    [board whiteLeave:@1 completion:^(NSError *error){XCTAssertNil(error);[closed fulfill];}];
+    [self waitForExpectations:@[closed] timeout:2];XCTAssertEqual(board.leaves,2);[board whiteDestroy];
 }
 - (void)testLeaveTimeoutRecoveryFencesLateResponse {
     LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];NSString *key=NSUUID.UUID.UUIDString;[self activate:board key:key];board.holdLeave=YES;

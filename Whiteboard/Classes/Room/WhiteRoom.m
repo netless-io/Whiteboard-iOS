@@ -90,6 +90,10 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
 - (void)updatePhase:(WhiteRoomPhase)phase
 {
     _phase = phase;
+    if (phase == WhiteRoomPhaseDisconnected) {
+        [self.applePencilDrawHandler invalidate];
+        self.applePencilDrawHandler = nil;
+    }
     
     // 连接成功后，把本地记录的一些断连期间无法上报的日志上报。
     if (phase == WhiteRoomPhaseConnected) {
@@ -161,7 +165,8 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
         if (self && attempt == self.disconnectAttempt) {
             NSData *data = [value isKindOfClass:NSString.class] ? [value dataUsingEncoding:NSUTF8StringEncoding] : nil;
             NSDictionary *result = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            if ([result[@"__error"][@"code"] isEqual:@"LeaveRetryable"]) {
+            NSString *code = result[@"__error"][@"code"];
+            if ([code isEqual:@"LeaveRetryable"] || [code isEqual:@"LeavePending"]) {
                 self.disconnectedBySelf = NO;
             } else {
                 // The room may outlive the WebView binding after disconnect.
