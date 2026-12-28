@@ -98,6 +98,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *whiteSlideSyncRecoveries;
 @property (nonatomic, strong) NSError *whiteCloseError;
 @property (nonatomic) BOOL whiteCloseCompleted;
+@property (nonatomic) NSUInteger whiteCloseAttempt;
 @property (nonatomic, copy) NSArray *whiteSdkInitArgs;
 @property (nonatomic, strong) WhiteReplacement *whiteReplacement;
 @property (nonatomic, copy) NSString *whiteIdentity;
@@ -272,9 +273,14 @@ static const NSUInteger WhiteBoardViewDebugLogMaxLength = 2048;
 static NSError *WhiteLifecycleError(NSString *message) {
     return [NSError errorWithDomain:@"WhiteLifecycle" code:-1100 userInfo:@{NSLocalizedDescriptionKey: message ?: @"LifecycleError"}];
 }
-static id WhiteLifecycleFailure(NSString *message) {
-    NSDictionary *value = @{@"__error": @{@"message": message ?: @"LifecycleError"}};
+static id WhiteLifecycleFailureWithCode(NSString *message, NSString *code) {
+    NSMutableDictionary *payload = [@{@"message": message ?: @"LifecycleError"} mutableCopy];
+    if (code) payload[@"code"] = code;
+    NSDictionary *value = @{@"__error": payload};
     return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:value options:0 error:nil] encoding:NSUTF8StringEncoding];
+}
+static id WhiteLifecycleFailure(NSString *message) {
+    return WhiteLifecycleFailureWithCode(message, nil);
 }
 - (BOOL)whiteClaimSdk {
     [self whiteRecoverNavigation];
@@ -511,13 +517,19 @@ static id WhiteLifecycleFailure(NSString *message) {
         for (void (^callback)(id) in recoveries) callback(error);
     });
 }
-- (void)whiteFinishLeave:(NSNumber *)generation value:(id)value {
+- (void)whiteFinishLeave:(NSNumber *)generation attempt:(NSUInteger)attempt value:(id)value {
     @synchronized (self) {
-        if (![generation isEqual:self.whiteGeneration] || self.whiteCloseCompleted) return;
+        if (![generation isEqual:self.whiteGeneration] || attempt != self.whiteCloseAttempt || !self.whiteCloseCallbacks) return;
         NSDictionary *dict = [value isKindOfClass:NSString.class] ? [NSJSONSerialization JSONObjectWithData:[value dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+        BOOL retryable = [dict[@"__error"][@"code"] isEqual:@"LeaveRetryable"];
         self.whiteCloseError = dict[@"__error"] ? WhiteLifecycleError(dict[@"__error"][@"message"]) : nil;
         if (!dict) self.whiteCloseError = WhiteLifecycleError(@"InvalidCloseResult");
-        self.whiteCloseCompleted = YES; self.whiteState = self.whiteCloseError ? @"blocked" : @"idle";
+        if (retryable) {
+            self.whiteCloseError = [NSError errorWithDomain:self.whiteCloseError.domain code:self.whiteCloseError.code
+                                                  userInfo:@{NSLocalizedDescriptionKey: self.whiteCloseError.localizedDescription, @"code": @"LeaveRetryable"}];
+        }
+        self.whiteCloseCompleted = !retryable;
+        self.whiteState = retryable ? @"active" : (self.whiteCloseError ? @"blocked" : @"idle");
         if (!self.whiteCloseError && self.whiteIdentity && [WhiteOwners() objectForKey:self.whiteIdentity] == self) [WhiteOwners() removeObjectForKey:self.whiteIdentity];
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
         NSError *closeError = self.whiteCloseError;
@@ -539,6 +551,7 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (self.whiteCloseCallbacks) { if (completion) [self.whiteCloseCallbacks addObject:completion]; return; }
         if ([self.whiteState isEqualToString:@"idle"]) { if (completion) completion(nil); return; }
         self.whiteState = @"closing"; self.whiteCloseCallbacks = [NSMutableArray array];
+        NSUInteger attempt = ++self.whiteCloseAttempt;
         // This WebView may be reused; retire its Room's recoveries before the next generation.
         NSArray *recoveries = self.whiteSlideSyncRecoveries.allValues;
         [self.whiteSlideSyncRecoveries removeAllObjects];
@@ -551,14 +564,14 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (pending) [self whiteCancelPreparation];
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            [weakSelf whiteFinishLeave:generation value:WhiteLifecycleFailure(@"LeaveTimeout")];
+            [weakSelf whiteFinishLeave:generation attempt:attempt value:WhiteLifecycleFailure(@"LeaveTimeout")];
         });
         @try {
             [self whiteCall:@"sdk.leaveRoom" arguments:nil generation:generation completion:^(id value) {
-                [weakSelf whiteFinishLeave:generation value:value];
+                [weakSelf whiteFinishLeave:generation attempt:attempt value:value];
             }];
         } @catch (NSException *exception) {
-            [self whiteFinishLeave:generation value:WhiteLifecycleFailure(exception.reason ?: @"LeaveFailed")];
+            [self whiteFinishLeave:generation attempt:attempt value:WhiteLifecycleFailure(exception.reason ?: @"LeaveFailed")];
         }
     }
 }
@@ -1253,7 +1266,9 @@ window.addEventListener('error', function(e) {\
 - (void)callHandler:(NSString *)method arguments:(NSArray *)args completionHandler:(void (^)(id))completion {
     if (!self.target) { if (completion) completion(WhiteLifecycleFailure(@"HostInvalid")); return; }
     if ([method isEqualToString:@"room.disconnect"] || [method isEqualToString:@"player.stop"]) {
-        [self.target whiteLeave:self.generation completion:^(NSError *error) { if (completion) completion(error ? WhiteLifecycleFailure(error.localizedDescription) : @"{\"closed\":true}"); }];
+        [self.target whiteLeave:self.generation completion:^(NSError *error) {
+            if (completion) completion(error ? WhiteLifecycleFailureWithCode(error.localizedDescription, error.userInfo[@"code"]) : @"{\"closed\":true}");
+        }];
         return;
     }
     if (![self.target whiteCurrent:self.generation]) { if (completion) completion(WhiteLifecycleFailure(@"StaleScope")); return; }

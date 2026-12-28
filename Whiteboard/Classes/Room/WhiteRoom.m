@@ -21,6 +21,7 @@
 @property (nonatomic, assign, readwrite) WhiteRoomPhase phase;
 @property (nonatomic, strong, readwrite) WhiteRoomState *state;
 @property (nonatomic, assign, readwrite) BOOL disconnectedBySelf;
+@property (nonatomic, assign) NSUInteger disconnectAttempt;
 @property (nonatomic, assign) BOOL rendererTerminated;
 
 @end
@@ -151,12 +152,23 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
 
 - (void)disconnect:(void (^ _Nullable) (void))completeHandler
 {
+    NSUInteger attempt = ++self.disconnectAttempt;
     self.disconnectedBySelf = YES;
     [self.applePencilDrawHandler recoverApplianceFromTempRemove];
-    // Disconnect can leave the room retained after another room takes the WebView.
-    [self.applePencilDrawHandler invalidate];
-    self.applePencilDrawHandler = nil;
+    __weak typeof(self) weakSelf = self;
     [self.bridge callHandler:@"room.disconnect" completionHandler:^(id  _Nullable value) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self && attempt == self.disconnectAttempt) {
+            NSData *data = [value isKindOfClass:NSString.class] ? [value dataUsingEncoding:NSUTF8StringEncoding] : nil;
+            NSDictionary *result = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            if ([result[@"__error"][@"code"] isEqual:@"LeaveRetryable"]) {
+                self.disconnectedBySelf = NO;
+            } else {
+                // The room may outlive the WebView binding after disconnect.
+                [self.applePencilDrawHandler invalidate];
+                self.applePencilDrawHandler = nil;
+            }
+        }
         // Legacy completion means this call ended. The owner retains a failed close;
         // leaveRoomWithCompletionHandler provides its error when the caller needs it.
         if (completeHandler) completeHandler();
