@@ -273,6 +273,10 @@ static const NSUInteger WhiteBoardViewDebugLogMaxLength = 2048;
 static NSError *WhiteLifecycleError(NSString *message) {
     return [NSError errorWithDomain:@"WhiteLifecycle" code:-1100 userInfo:@{NSLocalizedDescriptionKey: message ?: @"LifecycleError"}];
 }
+static BOOL WhiteLeaveRetainsRoom(NSError *error) {
+    NSString *code = error.userInfo[@"code"];
+    return [code isEqualToString:@"LeavePending"] || [code isEqualToString:@"LeaveRetryable"];
+}
 static id WhiteLifecycleFailureWithCode(NSString *message, NSString *code) {
     NSMutableDictionary *payload = [@{@"message": message ?: @"LifecycleError"} mutableCopy];
     if (code) payload[@"code"] = code;
@@ -329,11 +333,13 @@ static id WhiteLifecycleFailure(NSString *message) {
             WhiteBoardView *self = weakSelf;
             if (!self) return;
             if (![self whiteReplacementIsCurrent:request]) return;
+            if (WhiteLeaveRetainsRoom(error)) { [self whiteFinishReplacement:request error:error]; return; }
             if (error) [self whiteContinueAfterFailedLeave:localGeneration error:error];
             void (^closed)(NSError *) = ^(NSError *closeError) {
                 WhiteBoardView *self = weakSelf;
                 if (!self) return;
                 if (![self whiteReplacementIsCurrent:request]) return;
+                if (WhiteLeaveRetainsRoom(closeError)) { [self whiteFinishReplacement:request error:closeError]; return; }
                 request.generation = [self whiteBeginCreation:@(timeout) cancellation:^(NSError *error) { [weakSelf whiteFinishReplacement:request error:error]; }];
                 if (!request.generation) { [self whiteFinishReplacement:request error:WhiteLifecycleError(@"Busy")]; return; }
                 [WhiteOwners() setObject:self forKey:identity]; self.whiteIdentity = identity;
@@ -353,8 +359,8 @@ static id WhiteLifecycleFailure(NSString *message) {
                 NSNumber *oldGeneration = old.whiteGeneration;
                 [old whiteLeave:oldGeneration completion:^(NSError *error) {
                     if (![weakSelf whiteReplacementIsCurrent:request]) return;
-                    if (error) [weakOld whiteContinueAfterFailedLeave:oldGeneration error:error];
-                    closed(nil);
+                    if (error && !WhiteLeaveRetainsRoom(error)) [weakOld whiteContinueAfterFailedLeave:oldGeneration error:error];
+                    closed(error);
                 }];
             } else closed(nil);
         }];
