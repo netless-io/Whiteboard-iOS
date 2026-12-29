@@ -397,11 +397,19 @@ static NSString * const SessionRoomToken = @"";
     XCTAssertTrue([[self js:@"window.__leaveErrors.filter(function(m){return typeof m==='string'&&m.indexOf('[Bridge] Previous room leave failed: device old leave failure')>=0}).length===1"] boolValue]);
 }
 - (void)testLeaveFailureRecoveryTimeout {
-    [self join];[self injectLeaveFailure];
-    [self js:@"(function(r,disconnect){r.disconnect=function(){return disconnect.call(r).catch(function(){return new Promise(function(resolve){window.__finishOldLeave=resolve})})}})(window.room,window.room.disconnect);true"];
-    [self join];XCTAssertTrue([[self js:@"window.__leaveErrors.some(function(m){return m.indexOf('LeaveTimeout')>=0})"] boolValue]);
-    [self js:@"window.__finishOldLeave();true"];[self pause:.3];XCTAssertTrue([[self js:@"window.room.phase==='connected'"] boolValue]);
-    XCTAssertEqual([self open:[self snapshot:@"timeoutRecovered"]],1);[self leave];
+    [self join];
+    [self js:@"window.__pendingRoom=window.room;(function(r,disconnect){r.disconnect=function(){return new Promise(function(resolve,reject){window.__finishOldLeave=function(){r.disconnect=disconnect;reject(new Error('late close rejection'))}})}})(window.room,window.room.disconnect.bind(window.room));true"];
+    XCTestExpectation *pending=[self expectationWithDescription:@"replacement rejected while leave is pending"];
+    [self.sdk joinRoomWithConfig:[self config] callbacks:nil completionHandler:^(BOOL success, WhiteRoom *room, NSError *error){
+        XCTAssertFalse(success);XCTAssertNil(room);XCTAssertEqualObjects(error.userInfo[@"code"],@"LeavePending");[pending fulfill];
+    }];
+    [self waitForExpectations:@[pending] timeout:25];
+    XCTAssertTrue([[self js:@"window.room===window.__pendingRoom&&window.room.phase==='connected'"] boolValue]);
+    [self js:@"window.__finishOldLeave();true"];
+    NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:5];
+    while(![[self.board valueForKey:@"whiteState"] isEqual:@"active"] && deadline.timeIntervalSinceNow>0)[self pause:.05];
+    XCTAssertEqualObjects([self.board valueForKey:@"whiteState"],@"active");
+    [self leave];[self join];[self leave];
 }
 - (void)testLeaveFailureRecovery {
     for(NSUInteger i=0;i<10;i++) {
@@ -464,6 +472,12 @@ static NSString * const SessionRoomToken = @"";
 @end
 
 // Unit transport: exercises the production owner without a real SDK or server.
+@interface WhiteBoardView (LifecycleTestTimeout)
+- (void)whiteFinishLeave:(NSNumber *)generation attempt:(NSUInteger)attempt value:(id)value;
+- (void)whiteReportPendingLeaveTimeout:(NSNumber *)generation attempt:(NSUInteger)attempt;
+- (NSString *)call:(NSString *)method :(NSString *)arguments;
+@end
+
 @interface LifecycleUnitBoard : WhiteBoardView
 @property BOOL dropHandshake;
 @property BOOL holdSetup;
@@ -523,6 +537,12 @@ static NSString * const SessionRoomToken = @"";
 - (void)firePhaseChanged:(WhiteRoomPhase)phase { [self.events addObject:@[@"phase",@(phase)]];if(self.onPhase)self.onPhase(); }
 - (void)fireDisconnectWithError:(NSString *)error { [self.events addObject:@[@"disconnect",error]]; }
 - (void)throwError:(NSError *)error { [self.events addObject:@[@"common",@(error.code)]]; }
+- (void)onNoteDrainError:(WhiteNoteDrainErrorEvent *)event {
+    [self.events addObject:@[event.reason,event.kind,event.stage,event.failureReasons]];
+}
+- (void)onViewStorageDeleteError:(WhiteViewStorageDeleteErrorEvent *)event {
+    [self.events addObject:@[event.viewId,event.stage,event.reason,event.delivery ?: NSNull.null]];
+}
 @end
 
 @implementation SessionLifecycleOwnerTests
@@ -531,6 +551,30 @@ static NSString * const SessionRoomToken = @"";
     board.room=room;board.roomCallbacks=[WhiteRoomCallbacks new];board.roomCallbacks.room=room;board.roomCallbacks.delegate=delegate;
     board.commonCallbacks=[WhiteCommonCallbacks new];board.commonCallbacks.delegate=delegate;
     [room updatePhase:WhiteRoomPhaseConnected];return room;
+}
+- (void)testScopedApplianceStorageErrorsAreDeliveredDuringLeave {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];[self activate:board key:NSUUID.UUID.UUIDString];
+    LifecycleRendererCounter *delegate=[LifecycleRendererCounter new];
+    WhiteRoom *room=[self rendererRoom:board delegate:delegate];
+    [board addJavascriptObject:board.roomCallbacks namespace:@"room"];
+    [delegate.events removeAllObjects];
+    board.holdLeave=YES;[board whiteLeave:@1 completion:nil];
+    NSString *document=[board valueForKey:@"whiteDocument"];
+    void (^emit)(NSString *, NSNumber *, NSString *)=^(NSString *method,NSNumber *generation,NSString *payload) {
+        NSDictionary *argument=@{@"data":@{@"scope":@{@"documentId":document,@"generation":generation},@"value":payload}};
+        NSData *json=[NSJSONSerialization dataWithJSONObject:argument options:0 error:nil];
+        [board call:method :[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
+    };
+    NSString *drain=@"{\"reason\":\"disconnect\",\"kind\":\"timeout\",\"stage\":\"sdk\",\"failureReasons\":[\"drain timed out\"]}";
+    NSString *deletion=@"{\"viewId\":\"app-1\",\"stage\":\"sdk\",\"reason\":\"not-connected\",\"delivery\":\"not-sent\"}";
+    emit(@"room.fireNoteDrainError",@2,drain);
+    emit(@"room.fireViewStorageDeleteError",@0,deletion);
+    emit(@"room.fireNoteDrainError",@1,drain);
+    emit(@"room.fireViewStorageDeleteError",@1,deletion);
+    XCTAssertEqualObjects(delegate.events,(@[@[@"disconnect",@"timeout",@"sdk",@[@"drain timed out"]],
+                                             @[@"app-1",@"sdk",@"not-connected",@"not-sent"]]));
+    XCTAssertNotNil(room);
+    [board whiteDestroy];
 }
 - (void)testRendererTerminationNotifiesOnceAfterLocalTeardown {
     LifecycleUnitBoard *board=[LifecycleUnitBoard new];LifecycleRendererCounter *counter=[LifecycleRendererCounter new];
@@ -579,15 +623,133 @@ static NSString * const SessionRoomToken = @"";
     [self waitForExpectations:@[left] timeout:2];[self activate:board key:[key stringByAppendingString:@"other"]];
     XCTAssertEqual(board.leaves,1);XCTAssertEqual(board.recoveries,1);XCTAssertTrue([board whiteCurrent:@3]);[board whiteDestroy];
 }
-- (void)testLeaveTimeoutRecoveryFencesLateResponse {
-    LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];NSString *key=NSUUID.UUID.UUIDString;[self activate:board key:key];board.holdLeave=YES;
-    XCTestExpectation *joined=[self expectationWithDescription:@"replacement after timeout"];
-    [board whiteReplaceRoom:key configuration:@{} timeout:5 bind:^{} start:^(NSNumber *g){XCTAssertTrue([board whiteContinueJoin:g cancellation:^(NSError *e){XCTFail(@"%@",e);}]);XCTAssertTrue([board whiteComplete:g success:YES]);[joined fulfill];} failure:^(NSError *e){XCTFail(@"%@",e);}];
-    dispatch_async(dispatch_get_main_queue(),^{ dispatch_async(dispatch_get_main_queue(),^{
+- (void)testRetryableLeavePreservesRoomAndRejectsLateReplyFromTheOldAttempt {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];[self activate:board key:NSUUID.UUID.UUIDString];
+    board.leaveError=@"{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"queue timed out\"}}";
+    XCTestExpectation *failed=[self expectationWithDescription:@"retryable leave"];
+    [board whiteLeave:@1 completion:^(NSError *error){
+        XCTAssertEqualObjects(error.userInfo[@"code"],@"LeaveRetryable");
+        [failed fulfill];
+    }];
+    [self waitForExpectations:@[failed] timeout:2];
+    XCTAssertTrue([board whiteCurrent:@1]);
+    void (^staleReply)(void)=board.leaveReply;
+    board.leaveError=nil;board.holdLeave=YES;
+    XCTestExpectation *closed=[self expectationWithDescription:@"successful retry"];
+    __block NSUInteger replies=0;
+    [board whiteLeave:@1 completion:^(NSError *error){XCTAssertNil(error);replies++;[closed fulfill];}];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        XCTAssertEqual(board.leaves,2);
+        staleReply();XCTAssertEqual(replies,0);
+        board.leaveReply();
+    });
+    [self waitForExpectations:@[closed] timeout:2];[board whiteDestroy];
+}
+- (void)testNativeLeaveDeadlineWaitsForAuthoritativeBridgeReply {
+    LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];[self activate:board key:NSUUID.UUID.UUIDString];
+    board.holdLeave=YES;
+    board.leaveError=@"{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK rejection\"}}";
+    XCTestExpectation *timedOut=[self expectationWithDescription:@"pending leave deadline"];
+    __block NSUInteger replies=0;
+    [board whiteLeave:@1 completion:^(NSError *error) {
+        XCTAssertEqualObjects(error.userInfo[@"code"],@"LeavePending");
+        replies++;
+        [timedOut fulfill];
+    }];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSUInteger attempt=[[board valueForKey:@"whiteCloseAttempt"] unsignedIntegerValue];
+        [board whiteReportPendingLeaveTimeout:@1 attempt:attempt];
+        XCTAssertFalse([board whiteCurrent:@1]);
+        [board whiteLeave:@1 completion:^(NSError *error) {
+            XCTAssertEqualObjects(error.userInfo[@"code"],@"LeavePending");
+        }];
         XCTAssertEqual(board.leaves,1);
-        [board performSelector:NSSelectorFromString(@"whiteFinishLeave:value:") withObject:@1 withObject:@"{\"__error\":{\"message\":\"LeaveTimeout\"}}"];
-    }); });
-    [self waitForExpectations:@[joined] timeout:2];board.leaveReply();XCTAssertTrue([board whiteCurrent:@3]);XCTAssertEqual(board.recoveries,1);[board whiteDestroy];
+        board.leaveReply();
+        XCTAssertEqual(replies,1);
+        XCTAssertTrue([board whiteCurrent:@1]);
+    });
+    [self waitForExpectations:@[timedOut] timeout:2];
+    board.holdLeave=NO;board.leaveError=nil;
+    XCTestExpectation *closed=[self expectationWithDescription:@"second explicit leave"];
+    [board whiteLeave:@1 completion:^(NSError *error){XCTAssertNil(error);[closed fulfill];}];
+    [self waitForExpectations:@[closed] timeout:2];XCTAssertEqual(board.leaves,2);[board whiteDestroy];
+}
+- (void)testRoomDisconnectSettlesItsMarkerAfterThePublicDeadline {
+    NSString *refusal = @"{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"SDK refused leave\"}}";
+    for (NSNumber *lateSuccess in @[@NO, @YES]) {
+        LifecycleUnitBoard *board = [LifecycleUnitBoard new];
+        [board whiteClaimSdk];
+        [self activate:board key:NSUUID.UUID.UUIDString];
+        WhiteRoom *room = [[WhiteRoom alloc] initWithUuid:@"original" bridge:[board whiteScopedBridge:@1]];
+        board.leaveError = refusal;
+        XCTestExpectation *immediate = [self expectationWithDescription:@"immediate refusal"];
+        [room disconnect:^{
+            XCTAssertFalse(room.disconnectedBySelf);
+            [immediate fulfill];
+        }];
+        [self waitForExpectations:@[immediate] timeout:2];
+        void (^oldReply)(void) = board.leaveReply;
+
+        board.holdLeave = YES;
+        board.leaveError = lateSuccess.boolValue ? nil : refusal;
+        __block NSUInteger completions = 0;
+        XCTestExpectation *pending = [self expectationWithDescription:@"public deadline"];
+        [room disconnect:^{ completions++; [pending fulfill]; }];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSUInteger attempt = [[board valueForKey:@"whiteCloseAttempt"] unsignedIntegerValue];
+            [board whiteReportPendingLeaveTimeout:@1 attempt:attempt];
+            XCTAssertTrue(room.disconnectedBySelf);
+            oldReply();
+            XCTAssertTrue(room.disconnectedBySelf);
+            [room disconnect:^{ completions++; }];
+            XCTAssertEqual(board.leaves, 2);
+            board.leaveReply();
+            XCTAssertEqual(completions, 2);
+            XCTAssertEqual(room.disconnectedBySelf, lateSuccess.boolValue);
+        });
+        [self waitForExpectations:@[pending] timeout:2];
+        if (!lateSuccess.boolValue) {
+            XCTAssertTrue([board whiteCurrent:@1]);
+            board.holdLeave = NO;
+            board.leaveError = nil;
+            XCTestExpectation *retried = [self expectationWithDescription:@"retry succeeded"];
+            [room disconnect:^{ [retried fulfill]; }];
+            [self waitForExpectations:@[retried] timeout:2];
+            XCTAssertTrue(room.disconnectedBySelf);
+        }
+
+        [self activate:board key:NSUUID.UUID.UUIDString];
+        WhiteRoom *replacement = [[WhiteRoom alloc] initWithUuid:@"replacement" bridge:[board whiteScopedBridge:@2]];
+        oldReply();
+        XCTAssertTrue([board whiteCurrent:@2]);
+        XCTAssertFalse(replacement.disconnectedBySelf);
+        XCTAssertTrue(room.disconnectedBySelf);
+        [board whiteDestroy];
+    }
+}
+- (void)testReplacementDoesNotRetireARoomWithPendingLeave {
+    for (NSNumber *cross in @[@NO,@YES]) {
+        LifecycleUnitBoard *board=[LifecycleUnitBoard new], *requester=cross.boolValue?[LifecycleUnitBoard new]:board;
+        [board whiteClaimSdk];[requester whiteClaimSdk];
+        NSString *key=NSUUID.UUID.UUIDString;[self activate:board key:key];board.holdLeave=YES;
+        board.leaveError=@"{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK refusal\"}}";
+        XCTestExpectation *failed=[self expectationWithDescription:@"pending Room retains owner"];
+        [requester whiteReplaceRoom:key configuration:@{} timeout:5 bind:^{XCTFail(@"setup started");}
+                              start:^(NSNumber *g){XCTFail(@"join started");}
+                            failure:^(NSError *e){XCTAssertEqualObjects(e.userInfo[@"code"],@"LeavePending");[failed fulfill];}];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            XCTAssertEqual(board.leaves,1);
+            NSUInteger attempt=[[board valueForKey:@"whiteCloseAttempt"] unsignedIntegerValue];
+            [board whiteReportPendingLeaveTimeout:@1 attempt:attempt];
+        });
+        [self waitForExpectations:@[failed] timeout:2];
+        XCTAssertEqual(board.recoveries,0);
+        XCTAssertFalse([board whiteCurrent:@1]);
+        board.leaveReply();
+        XCTAssertTrue([board whiteCurrent:@1]);
+        XCTAssertEqual(board.leaves,1);
+        [board whiteDestroy];[requester whiteDestroy];
+    }
 }
 - (void)testSynchronousLeaveTransportExceptionDoesNotBlockReplacement {
     LifecycleUnitBoard *board=[LifecycleUnitBoard new];[board whiteClaimSdk];NSString *key=NSUUID.UUID.UUIDString;[self activate:board key:key];board.throwLeave=YES;

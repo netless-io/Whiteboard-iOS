@@ -21,6 +21,7 @@
 @property (nonatomic, assign, readwrite) WhiteRoomPhase phase;
 @property (nonatomic, strong, readwrite) WhiteRoomState *state;
 @property (nonatomic, assign, readwrite) BOOL disconnectedBySelf;
+@property (nonatomic, assign) NSUInteger disconnectAttempt;
 @property (nonatomic, assign) BOOL rendererTerminated;
 
 @end
@@ -89,6 +90,10 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
 - (void)updatePhase:(WhiteRoomPhase)phase
 {
     _phase = phase;
+    if (phase == WhiteRoomPhaseDisconnected) {
+        [self.applePencilDrawHandler invalidate];
+        self.applePencilDrawHandler = nil;
+    }
     
     // 连接成功后，把本地记录的一些断连期间无法上报的日志上报。
     if (phase == WhiteRoomPhaseConnected) {
@@ -151,16 +156,22 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
 
 - (void)disconnect:(void (^ _Nullable) (void))completeHandler
 {
+    NSUInteger attempt = ++self.disconnectAttempt;
     self.disconnectedBySelf = YES;
     [self.applePencilDrawHandler recoverApplianceFromTempRemove];
-    // Disconnect can leave the room retained after another room takes the WebView.
-    [self.applePencilDrawHandler invalidate];
-    self.applePencilDrawHandler = nil;
-    [self.bridge callHandler:@"room.disconnect" completionHandler:^(id  _Nullable value) {
-        // Legacy completion means this call ended. The owner retains a failed close;
-        // leaveRoomWithCompletionHandler provides its error when the caller needs it.
-        if (completeHandler) completeHandler();
-    }];
+    __weak typeof(self) weakSelf = self;
+    [self.bridge whiteDisconnectRoom:^(NSError *error) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (self && attempt == self.disconnectAttempt) {
+            if ([error.userInfo[@"code"] isEqual:@"LeaveRetryable"]) {
+                self.disconnectedBySelf = NO;
+            } else {
+                // The room may outlive the WebView binding after disconnect.
+                [self.applePencilDrawHandler invalidate];
+                self.applePencilDrawHandler = nil;
+            }
+        }
+    } completion:completeHandler];
 }
 
 - (void)disableCameraTransform:(BOOL)disableCameraTransform

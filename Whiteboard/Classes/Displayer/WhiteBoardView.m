@@ -95,9 +95,11 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic, copy) void (^whitePending)(NSError *);
 @property (nonatomic, strong) NSMutableArray *whiteReady;
 @property (nonatomic, strong) NSMutableArray *whiteCloseCallbacks;
+@property (nonatomic, copy) void (^whiteRoomCloseResult)(NSError *);
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *whiteSlideSyncRecoveries;
 @property (nonatomic, strong) NSError *whiteCloseError;
 @property (nonatomic) BOOL whiteCloseCompleted;
+@property (nonatomic) NSUInteger whiteCloseAttempt;
 @property (nonatomic, copy) NSArray *whiteSdkInitArgs;
 @property (nonatomic, strong) WhiteReplacement *whiteReplacement;
 @property (nonatomic, copy) NSString *whiteIdentity;
@@ -110,6 +112,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic) NSTimeInterval whitePreparationStarted;
 @property (nonatomic) NSTimeInterval whitePreparationElapsed;
 - (void)whiteCall:(NSString *)method arguments:(NSArray *)args generation:(NSNumber *)generation completion:(void (^)(id))completion;
+- (void)whiteLeave:(NSNumber *)generation roomResult:(void (^)(NSError *))roomResult completion:(void (^)(NSError *))completion;
 - (void)whiteContinueAfterFailedLeave:(NSNumber *)generation error:(NSError *)error;
 - (void)whiteRecoverNavigation;
 - (void)whiteNavigationWillChange;
@@ -272,9 +275,18 @@ static const NSUInteger WhiteBoardViewDebugLogMaxLength = 2048;
 static NSError *WhiteLifecycleError(NSString *message) {
     return [NSError errorWithDomain:@"WhiteLifecycle" code:-1100 userInfo:@{NSLocalizedDescriptionKey: message ?: @"LifecycleError"}];
 }
-static id WhiteLifecycleFailure(NSString *message) {
-    NSDictionary *value = @{@"__error": @{@"message": message ?: @"LifecycleError"}};
+static BOOL WhiteLeaveRetainsRoom(NSError *error) {
+    NSString *code = error.userInfo[@"code"];
+    return [code isEqualToString:@"LeavePending"] || [code isEqualToString:@"LeaveRetryable"];
+}
+static id WhiteLifecycleFailureWithCode(NSString *message, NSString *code) {
+    NSMutableDictionary *payload = [@{@"message": message ?: @"LifecycleError"} mutableCopy];
+    if (code) payload[@"code"] = code;
+    NSDictionary *value = @{@"__error": payload};
     return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:value options:0 error:nil] encoding:NSUTF8StringEncoding];
+}
+static id WhiteLifecycleFailure(NSString *message) {
+    return WhiteLifecycleFailureWithCode(message, nil);
 }
 - (BOOL)whiteClaimSdk {
     [self whiteRecoverNavigation];
@@ -323,11 +335,13 @@ static id WhiteLifecycleFailure(NSString *message) {
             WhiteBoardView *self = weakSelf;
             if (!self) return;
             if (![self whiteReplacementIsCurrent:request]) return;
+            if (WhiteLeaveRetainsRoom(error)) { [self whiteFinishReplacement:request error:error]; return; }
             if (error) [self whiteContinueAfterFailedLeave:localGeneration error:error];
             void (^closed)(NSError *) = ^(NSError *closeError) {
                 WhiteBoardView *self = weakSelf;
                 if (!self) return;
                 if (![self whiteReplacementIsCurrent:request]) return;
+                if (WhiteLeaveRetainsRoom(closeError)) { [self whiteFinishReplacement:request error:closeError]; return; }
                 request.generation = [self whiteBeginCreation:@(timeout) cancellation:^(NSError *error) { [weakSelf whiteFinishReplacement:request error:error]; }];
                 if (!request.generation) { [self whiteFinishReplacement:request error:WhiteLifecycleError(@"Busy")]; return; }
                 [WhiteOwners() setObject:self forKey:identity]; self.whiteIdentity = identity;
@@ -347,8 +361,8 @@ static id WhiteLifecycleFailure(NSString *message) {
                 NSNumber *oldGeneration = old.whiteGeneration;
                 [old whiteLeave:oldGeneration completion:^(NSError *error) {
                     if (![weakSelf whiteReplacementIsCurrent:request]) return;
-                    if (error) [weakOld whiteContinueAfterFailedLeave:oldGeneration error:error];
-                    closed(nil);
+                    if (error && !WhiteLeaveRetainsRoom(error)) [weakOld whiteContinueAfterFailedLeave:oldGeneration error:error];
+                    closed(error);
                 }];
             } else closed(nil);
         }];
@@ -511,16 +525,23 @@ static id WhiteLifecycleFailure(NSString *message) {
         for (void (^callback)(id) in recoveries) callback(error);
     });
 }
-- (void)whiteFinishLeave:(NSNumber *)generation value:(id)value {
+- (void)whiteFinishLeave:(NSNumber *)generation attempt:(NSUInteger)attempt value:(id)value {
     @synchronized (self) {
-        if (![generation isEqual:self.whiteGeneration] || self.whiteCloseCompleted) return;
+        if (![generation isEqual:self.whiteGeneration] || attempt != self.whiteCloseAttempt || !self.whiteCloseCallbacks) return;
         NSDictionary *dict = [value isKindOfClass:NSString.class] ? [NSJSONSerialization JSONObjectWithData:[value dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+        BOOL retryable = [dict[@"__error"][@"code"] isEqual:@"LeaveRetryable"];
         self.whiteCloseError = dict[@"__error"] ? WhiteLifecycleError(dict[@"__error"][@"message"]) : nil;
         if (!dict) self.whiteCloseError = WhiteLifecycleError(@"InvalidCloseResult");
-        self.whiteCloseCompleted = YES; self.whiteState = self.whiteCloseError ? @"blocked" : @"idle";
+        if (retryable) {
+            self.whiteCloseError = [NSError errorWithDomain:self.whiteCloseError.domain code:self.whiteCloseError.code
+                                                  userInfo:@{NSLocalizedDescriptionKey: self.whiteCloseError.localizedDescription, @"code": @"LeaveRetryable"}];
+        }
+        self.whiteCloseCompleted = !retryable;
+        self.whiteState = retryable ? @"active" : (self.whiteCloseError ? @"blocked" : @"idle");
         if (!self.whiteCloseError && self.whiteIdentity && [WhiteOwners() objectForKey:self.whiteIdentity] == self) [WhiteOwners() removeObjectForKey:self.whiteIdentity];
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
         NSError *closeError = self.whiteCloseError;
+        [self whiteFinishRoomDisconnect:closeError];
         for (void (^callback)(NSError *) in callbacks) callback(closeError);
     }
 }
@@ -530,15 +551,53 @@ static id WhiteLifecycleFailure(NSString *message) {
         [self whiteLeave:nil completion:completion];
     });
 }
+- (void)whiteReportPendingLeaveTimeout:(NSNumber *)generation attempt:(NSUInteger)attempt {
+    @synchronized (self) {
+        if (![generation isEqual:self.whiteGeneration] || attempt != self.whiteCloseAttempt || !self.whiteCloseCallbacks) return;
+        NSError *timeout = [NSError errorWithDomain:@"WhiteLifecycle" code:-1100
+                                           userInfo:@{NSLocalizedDescriptionKey: @"LeaveTimeout", @"code": @"LeavePending"}];
+        self.whiteCloseError = timeout;
+        NSArray *callbacks = self.whiteCloseCallbacks.copy;
+        [self.whiteCloseCallbacks removeAllObjects];
+        for (void (^callback)(NSError *) in callbacks) callback(timeout);
+    }
+}
 - (void)whiteLeave:(NSNumber *)generation completion:(void (^)(NSError *))completion {
+    [self whiteLeave:generation roomResult:nil completion:completion];
+}
+- (void)whiteDisconnectRoom:(void (^)(NSError *))settled completion:(void (^)(void))completion {
+    [self whiteLeave:nil roomResult:settled completion:^(NSError *error) {
+        if (completion) completion();
+    }];
+}
+- (void)whiteFinishRoomDisconnect:(NSError *)error {
+    void (^settled)(NSError *) = self.whiteRoomCloseResult;
+    self.whiteRoomCloseResult = nil;
+    if (settled) settled(error);
+}
+- (void)whiteLeave:(NSNumber *)generation roomResult:(void (^)(NSError *))roomResult completion:(void (^)(NSError *))completion {
     @synchronized (self) {
         generation = generation ?: self.whiteGeneration;
-        if (self.whiteDestroyed) { if (completion) completion(nil); return; }
-        if (self.whiteInvalid || ![generation isEqual:self.whiteGeneration]) { if (completion) completion(WhiteLifecycleError(@"StaleScope")); return; }
-        if (self.whiteCloseCompleted) { if (completion) completion(self.whiteCloseError); return; }
-        if (self.whiteCloseCallbacks) { if (completion) [self.whiteCloseCallbacks addObject:completion]; return; }
-        if ([self.whiteState isEqualToString:@"idle"]) { if (completion) completion(nil); return; }
+        BOOL stale = self.whiteInvalid || ![generation isEqual:self.whiteGeneration];
+        if (self.whiteDestroyed || stale || self.whiteCloseCompleted ||
+            [self.whiteState isEqualToString:@"idle"]) {
+            NSError *error = self.whiteDestroyed ? nil : (stale ? WhiteLifecycleError(@"StaleScope") : self.whiteCloseError);
+            if (roomResult) roomResult(error);
+            if (completion) completion(error);
+            return;
+        }
+        // The public deadline drains only the public waiters. Keep the
+        // initiating Room's observer with the authoritative close attempt.
+        if (roomResult) self.whiteRoomCloseResult = roomResult;
+        if (self.whiteCloseCallbacks) {
+            if (completion && self.whiteCloseError) completion(self.whiteCloseError);
+            else if (completion) [self.whiteCloseCallbacks addObject:completion];
+            return;
+        }
+        BOOL wasActive = [self.whiteState isEqualToString:@"active"];
+        self.whiteCloseError = nil;
         self.whiteState = @"closing"; self.whiteCloseCallbacks = [NSMutableArray array];
+        NSUInteger attempt = ++self.whiteCloseAttempt;
         // This WebView may be reused; retire its Room's recoveries before the next generation.
         NSArray *recoveries = self.whiteSlideSyncRecoveries.allValues;
         [self.whiteSlideSyncRecoveries removeAllObjects];
@@ -551,14 +610,15 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (pending) [self whiteCancelPreparation];
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            [weakSelf whiteFinishLeave:generation value:WhiteLifecycleFailure(@"LeaveTimeout")];
+            if (wasActive) [weakSelf whiteReportPendingLeaveTimeout:generation attempt:attempt];
+            else [weakSelf whiteFinishLeave:generation attempt:attempt value:WhiteLifecycleFailure(@"LeaveTimeout")];
         });
         @try {
             [self whiteCall:@"sdk.leaveRoom" arguments:nil generation:generation completion:^(id value) {
-                [weakSelf whiteFinishLeave:generation value:value];
+                [weakSelf whiteFinishLeave:generation attempt:attempt value:value];
             }];
         } @catch (NSException *exception) {
-            [self whiteFinishLeave:generation value:WhiteLifecycleFailure(exception.reason ?: @"LeaveFailed")];
+            [self whiteFinishLeave:generation attempt:attempt value:WhiteLifecycleFailure(exception.reason ?: @"LeaveFailed")];
         }
     }
 }
@@ -589,6 +649,7 @@ static id WhiteLifecycleFailure(NSString *message) {
         void (^pending)(NSError *) = self.whitePending; self.whitePending = nil;
         if (pending) pending(WhiteLifecycleError(@"HostInvalid"));
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
+        [self whiteFinishRoomDisconnect:WhiteLifecycleError(@"HostInvalid")];
         for (void (^callback)(NSError *) in callbacks) callback(WhiteLifecycleError(@"HostInvalid"));
         // Business completion may immediately prepare this WebView again.
         // Run it after the invalidation and its enclosing teardown have returned.
@@ -627,9 +688,10 @@ static id WhiteLifecycleFailure(NSString *message) {
     if ([method isEqualToString:@"sdk.documentNavigating"]) {
         [self whiteNavigationWillChange]; return @"{\"code\":0}";
     }
-    BOOL isRoomQueueEvent = [method isEqualToString:@"room.fireIllusionQueuePressure"] ||
-        [method isEqualToString:@"room.fireActionQueueError"] || [method isEqualToString:@"room.fireActionFrameResult"];
-    if (isRoomQueueEvent && (![scope[@"generation"] unsignedLongLongValue] ||
+    BOOL isScopedRoomEvent = [method isEqualToString:@"room.fireIllusionQueuePressure"] ||
+        [method isEqualToString:@"room.fireActionQueueError"] || [method isEqualToString:@"room.fireActionFrameResult"] ||
+        [method isEqualToString:@"room.fireNoteDrainError"] || [method isEqualToString:@"room.fireViewStorageDeleteError"];
+    if (isScopedRoomEvent && (![scope[@"generation"] unsignedLongLongValue] ||
                             [self.whiteState isEqualToString:@"idle"])) return @"{\"code\":0}";
     BOOL isJoiningOrActiveEvent = [method isEqualToString:@"sdk.roomInitializationProgress"] ||
         [method isEqualToString:@"sdk.slideRenderStart"] || [method isEqualToString:@"sdk.slideRenderEnd"];
@@ -1250,10 +1312,23 @@ window.addEventListener('error', function(e) {\
     if ([self.target whiteCurrent:self.generation]) [invocation invokeWithTarget:self.target];
     else if (invocation.methodSignature.methodReturnLength) { void *zero = calloc(1, invocation.methodSignature.methodReturnLength); [invocation setReturnValue:zero]; free(zero); }
 }
+- (void)whiteDisconnectRoom:(void (^)(NSError *))settled completion:(void (^)(void))completion {
+    WhiteBoardView *target = self.target;
+    if (!target) {
+        settled(WhiteLifecycleError(@"HostInvalid"));
+        if (completion) completion();
+        return;
+    }
+    [target whiteLeave:self.generation roomResult:settled completion:^(NSError *error) {
+        if (completion) completion();
+    }];
+}
 - (void)callHandler:(NSString *)method arguments:(NSArray *)args completionHandler:(void (^)(id))completion {
     if (!self.target) { if (completion) completion(WhiteLifecycleFailure(@"HostInvalid")); return; }
     if ([method isEqualToString:@"room.disconnect"] || [method isEqualToString:@"player.stop"]) {
-        [self.target whiteLeave:self.generation completion:^(NSError *error) { if (completion) completion(error ? WhiteLifecycleFailure(error.localizedDescription) : @"{\"closed\":true}"); }];
+        [self.target whiteLeave:self.generation completion:^(NSError *error) {
+            if (completion) completion(error ? WhiteLifecycleFailureWithCode(error.localizedDescription, error.userInfo[@"code"]) : @"{\"closed\":true}");
+        }];
         return;
     }
     if (![self.target whiteCurrent:self.generation]) { if (completion) completion(WhiteLifecycleFailure(@"StaleScope")); return; }

@@ -26,6 +26,8 @@
 - (WhiteBoardView *)whiteScopedBridge:(NSNumber *)generation;
 - (void)whiteLeaveRoom:(void (^ _Nullable)(NSError * _Nullable))completion;
 - (void)whiteLeave:(nullable NSNumber *)generation completion:(void (^_Nullable)(NSError * _Nullable error))completion;
+- (void)whiteDisconnectRoom:(void (^)(NSError * _Nullable error))settled
+                 completion:(void (^ _Nullable)(void))completion;
 - (void)whiteInvalidate;
 - (void)whiteDestroy;
 - (BOOL)whiteCurrent:(NSNumber *)generation;

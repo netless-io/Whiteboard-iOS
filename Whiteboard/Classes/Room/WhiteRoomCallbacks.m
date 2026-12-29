@@ -86,6 +86,42 @@ static NSDictionary *WhiteQueuePayload(id json) {
     return [value isKindOfClass:NSDictionary.class] ? value : nil;
 }
 
+@interface WhiteNoteDrainErrorEvent ()
+- (nullable instancetype)initWithPayload:(NSDictionary *)payload;
+@end
+
+@implementation WhiteNoteDrainErrorEvent
+- (instancetype)initWithPayload:(NSDictionary *)payload
+{
+    if (!(self = [super init])) return nil;
+    _reason = [WhiteQueueText(payload[@"reason"]) copy];
+    _kind = [WhiteQueueText(payload[@"kind"]) copy];
+    _stage = [WhiteQueueText(payload[@"stage"]) copy];
+    id reasons = payload[@"failureReasons"];
+    if (!_reason || !_kind || !_stage || ![reasons isKindOfClass:NSArray.class]) return nil;
+    for (id reason in reasons) if (!WhiteQueueText(reason)) return nil;
+    _failureReasons = [(NSArray *)reasons copy];
+    return self;
+}
+@end
+
+@interface WhiteViewStorageDeleteErrorEvent ()
+- (nullable instancetype)initWithPayload:(NSDictionary *)payload;
+@end
+
+@implementation WhiteViewStorageDeleteErrorEvent
+- (instancetype)initWithPayload:(NSDictionary *)payload
+{
+    if (!(self = [super init])) return nil;
+    _viewId = [WhiteQueueText(payload[@"viewId"]) copy];
+    _stage = [WhiteQueueText(payload[@"stage"]) copy];
+    _reason = [WhiteQueueText(payload[@"reason"]) copy];
+    _delivery = [WhiteQueueText(payload[@"delivery"]) copy];
+    if (!_viewId || !_stage || !_reason) return nil;
+    return self;
+}
+@end
+
 @implementation WhiteRoomCallbacks
 
 - (NSString *)fireIllusionQueuePressure:(NSString *)json
@@ -121,6 +157,27 @@ static NSDictionary *WhiteQueuePayload(id json) {
     return @"";
 }
 
+- (NSString *)fireNoteDrainError:(NSString *)json
+{
+    NSDictionary *payload = WhiteQueuePayload(json);
+    id<WhiteRoomCallbackDelegate> delegate = self.delegate;
+    if (payload && [delegate respondsToSelector:@selector(onNoteDrainError:)]) {
+        WhiteNoteDrainErrorEvent *event = [[WhiteNoteDrainErrorEvent alloc] initWithPayload:payload];
+        if (event) [delegate onNoteDrainError:event];
+    }
+    return @"";
+}
+
+- (NSString *)fireViewStorageDeleteError:(NSString *)json
+{
+    NSDictionary *payload = WhiteQueuePayload(json);
+    id<WhiteRoomCallbackDelegate> delegate = self.delegate;
+    if (payload && [delegate respondsToSelector:@selector(onViewStorageDeleteError:)]) {
+        WhiteViewStorageDeleteErrorEvent *event = [[WhiteViewStorageDeleteErrorEvent alloc] initWithPayload:payload];
+        if (event) [delegate onViewStorageDeleteError:event];
+    }
+    return @"";
+}
 
 
 + (WhiteRoomPhase)convertRoomPhaseFromString:(NSString *)phase
