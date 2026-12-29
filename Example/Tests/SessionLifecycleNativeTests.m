@@ -674,6 +674,59 @@ static NSString * const SessionRoomToken = @"";
     [board whiteLeave:@1 completion:^(NSError *error){XCTAssertNil(error);[closed fulfill];}];
     [self waitForExpectations:@[closed] timeout:2];XCTAssertEqual(board.leaves,2);[board whiteDestroy];
 }
+- (void)testRoomDisconnectSettlesItsMarkerAfterThePublicDeadline {
+    NSString *refusal = @"{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"SDK refused leave\"}}";
+    for (NSNumber *lateSuccess in @[@NO, @YES]) {
+        LifecycleUnitBoard *board = [LifecycleUnitBoard new];
+        [board whiteClaimSdk];
+        [self activate:board key:NSUUID.UUID.UUIDString];
+        WhiteRoom *room = [[WhiteRoom alloc] initWithUuid:@"original" bridge:[board whiteScopedBridge:@1]];
+        board.leaveError = refusal;
+        XCTestExpectation *immediate = [self expectationWithDescription:@"immediate refusal"];
+        [room disconnect:^{
+            XCTAssertFalse(room.disconnectedBySelf);
+            [immediate fulfill];
+        }];
+        [self waitForExpectations:@[immediate] timeout:2];
+        void (^oldReply)(void) = board.leaveReply;
+
+        board.holdLeave = YES;
+        board.leaveError = lateSuccess.boolValue ? nil : refusal;
+        __block NSUInteger completions = 0;
+        XCTestExpectation *pending = [self expectationWithDescription:@"public deadline"];
+        [room disconnect:^{ completions++; [pending fulfill]; }];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSUInteger attempt = [[board valueForKey:@"whiteCloseAttempt"] unsignedIntegerValue];
+            [board whiteReportPendingLeaveTimeout:@1 attempt:attempt];
+            XCTAssertTrue(room.disconnectedBySelf);
+            oldReply();
+            XCTAssertTrue(room.disconnectedBySelf);
+            [room disconnect:^{ completions++; }];
+            XCTAssertEqual(board.leaves, 2);
+            board.leaveReply();
+            XCTAssertEqual(completions, 2);
+            XCTAssertEqual(room.disconnectedBySelf, lateSuccess.boolValue);
+        });
+        [self waitForExpectations:@[pending] timeout:2];
+        if (!lateSuccess.boolValue) {
+            XCTAssertTrue([board whiteCurrent:@1]);
+            board.holdLeave = NO;
+            board.leaveError = nil;
+            XCTestExpectation *retried = [self expectationWithDescription:@"retry succeeded"];
+            [room disconnect:^{ [retried fulfill]; }];
+            [self waitForExpectations:@[retried] timeout:2];
+            XCTAssertTrue(room.disconnectedBySelf);
+        }
+
+        [self activate:board key:NSUUID.UUID.UUIDString];
+        WhiteRoom *replacement = [[WhiteRoom alloc] initWithUuid:@"replacement" bridge:[board whiteScopedBridge:@2]];
+        oldReply();
+        XCTAssertTrue([board whiteCurrent:@2]);
+        XCTAssertFalse(replacement.disconnectedBySelf);
+        XCTAssertTrue(room.disconnectedBySelf);
+        [board whiteDestroy];
+    }
+}
 - (void)testReplacementDoesNotRetireARoomWithPendingLeave {
     for (NSNumber *cross in @[@NO,@YES]) {
         LifecycleUnitBoard *board=[LifecycleUnitBoard new], *requester=cross.boolValue?[LifecycleUnitBoard new]:board;

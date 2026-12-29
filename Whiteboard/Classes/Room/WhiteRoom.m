@@ -160,24 +160,18 @@ NSString * const WhiteSlideSyncRecoveryErrorCodeKey = @"code";
     self.disconnectedBySelf = YES;
     [self.applePencilDrawHandler recoverApplianceFromTempRemove];
     __weak typeof(self) weakSelf = self;
-    [self.bridge callHandler:@"room.disconnect" completionHandler:^(id  _Nullable value) {
+    [self.bridge whiteDisconnectRoom:^(NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
         if (self && attempt == self.disconnectAttempt) {
-            NSData *data = [value isKindOfClass:NSString.class] ? [value dataUsingEncoding:NSUTF8StringEncoding] : nil;
-            NSDictionary *result = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            NSString *code = result[@"__error"][@"code"];
-            if ([code isEqual:@"LeaveRetryable"]) {
+            if ([error.userInfo[@"code"] isEqual:@"LeaveRetryable"]) {
                 self.disconnectedBySelf = NO;
-            } else if (![code isEqual:@"LeavePending"]) {
+            } else {
                 // The room may outlive the WebView binding after disconnect.
                 [self.applePencilDrawHandler invalidate];
                 self.applePencilDrawHandler = nil;
             }
         }
-        // Legacy completion means this call ended. The owner retains a failed close;
-        // leaveRoomWithCompletionHandler provides its error when the caller needs it.
-        if (completeHandler) completeHandler();
-    }];
+    } completion:completeHandler];
 }
 
 - (void)disableCameraTransform:(BOOL)disableCameraTransform

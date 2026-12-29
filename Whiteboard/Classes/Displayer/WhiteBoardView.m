@@ -95,6 +95,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic, copy) void (^whitePending)(NSError *);
 @property (nonatomic, strong) NSMutableArray *whiteReady;
 @property (nonatomic, strong) NSMutableArray *whiteCloseCallbacks;
+@property (nonatomic, copy) void (^whiteRoomCloseResult)(NSError *);
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *whiteSlideSyncRecoveries;
 @property (nonatomic, strong) NSError *whiteCloseError;
 @property (nonatomic) BOOL whiteCloseCompleted;
@@ -111,6 +112,7 @@ static NSMutableDictionary<NSString *, WhiteReplacement *> *WhiteReplacements(vo
 @property (nonatomic) NSTimeInterval whitePreparationStarted;
 @property (nonatomic) NSTimeInterval whitePreparationElapsed;
 - (void)whiteCall:(NSString *)method arguments:(NSArray *)args generation:(NSNumber *)generation completion:(void (^)(id))completion;
+- (void)whiteLeave:(NSNumber *)generation roomResult:(void (^)(NSError *))roomResult completion:(void (^)(NSError *))completion;
 - (void)whiteContinueAfterFailedLeave:(NSNumber *)generation error:(NSError *)error;
 - (void)whiteRecoverNavigation;
 - (void)whiteNavigationWillChange;
@@ -539,6 +541,7 @@ static id WhiteLifecycleFailure(NSString *message) {
         if (!self.whiteCloseError && self.whiteIdentity && [WhiteOwners() objectForKey:self.whiteIdentity] == self) [WhiteOwners() removeObjectForKey:self.whiteIdentity];
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
         NSError *closeError = self.whiteCloseError;
+        [self whiteFinishRoomDisconnect:closeError];
         for (void (^callback)(NSError *) in callbacks) callback(closeError);
     }
 }
@@ -560,17 +563,37 @@ static id WhiteLifecycleFailure(NSString *message) {
     }
 }
 - (void)whiteLeave:(NSNumber *)generation completion:(void (^)(NSError *))completion {
+    [self whiteLeave:generation roomResult:nil completion:completion];
+}
+- (void)whiteDisconnectRoom:(void (^)(NSError *))settled completion:(void (^)(void))completion {
+    [self whiteLeave:nil roomResult:settled completion:^(NSError *error) {
+        if (completion) completion();
+    }];
+}
+- (void)whiteFinishRoomDisconnect:(NSError *)error {
+    void (^settled)(NSError *) = self.whiteRoomCloseResult;
+    self.whiteRoomCloseResult = nil;
+    if (settled) settled(error);
+}
+- (void)whiteLeave:(NSNumber *)generation roomResult:(void (^)(NSError *))roomResult completion:(void (^)(NSError *))completion {
     @synchronized (self) {
         generation = generation ?: self.whiteGeneration;
-        if (self.whiteDestroyed) { if (completion) completion(nil); return; }
-        if (self.whiteInvalid || ![generation isEqual:self.whiteGeneration]) { if (completion) completion(WhiteLifecycleError(@"StaleScope")); return; }
-        if (self.whiteCloseCompleted) { if (completion) completion(self.whiteCloseError); return; }
+        BOOL stale = self.whiteInvalid || ![generation isEqual:self.whiteGeneration];
+        if (self.whiteDestroyed || stale || self.whiteCloseCompleted ||
+            [self.whiteState isEqualToString:@"idle"]) {
+            NSError *error = self.whiteDestroyed ? nil : (stale ? WhiteLifecycleError(@"StaleScope") : self.whiteCloseError);
+            if (roomResult) roomResult(error);
+            if (completion) completion(error);
+            return;
+        }
+        // The public deadline drains only the public waiters. Keep the
+        // initiating Room's observer with the authoritative close attempt.
+        if (roomResult) self.whiteRoomCloseResult = roomResult;
         if (self.whiteCloseCallbacks) {
             if (completion && self.whiteCloseError) completion(self.whiteCloseError);
             else if (completion) [self.whiteCloseCallbacks addObject:completion];
             return;
         }
-        if ([self.whiteState isEqualToString:@"idle"]) { if (completion) completion(nil); return; }
         BOOL wasActive = [self.whiteState isEqualToString:@"active"];
         self.whiteCloseError = nil;
         self.whiteState = @"closing"; self.whiteCloseCallbacks = [NSMutableArray array];
@@ -626,6 +649,7 @@ static id WhiteLifecycleFailure(NSString *message) {
         void (^pending)(NSError *) = self.whitePending; self.whitePending = nil;
         if (pending) pending(WhiteLifecycleError(@"HostInvalid"));
         NSArray *callbacks = self.whiteCloseCallbacks.copy; self.whiteCloseCallbacks = nil;
+        [self whiteFinishRoomDisconnect:WhiteLifecycleError(@"HostInvalid")];
         for (void (^callback)(NSError *) in callbacks) callback(WhiteLifecycleError(@"HostInvalid"));
         // Business completion may immediately prepare this WebView again.
         // Run it after the invalidation and its enclosing teardown have returned.
@@ -1287,6 +1311,17 @@ window.addEventListener('error', function(e) {\
 - (void)forwardInvocation:(NSInvocation *)invocation {
     if ([self.target whiteCurrent:self.generation]) [invocation invokeWithTarget:self.target];
     else if (invocation.methodSignature.methodReturnLength) { void *zero = calloc(1, invocation.methodSignature.methodReturnLength); [invocation setReturnValue:zero]; free(zero); }
+}
+- (void)whiteDisconnectRoom:(void (^)(NSError *))settled completion:(void (^)(void))completion {
+    WhiteBoardView *target = self.target;
+    if (!target) {
+        settled(WhiteLifecycleError(@"HostInvalid"));
+        if (completion) completion();
+        return;
+    }
+    [target whiteLeave:self.generation roomResult:settled completion:^(NSError *error) {
+        if (completion) completion();
+    }];
 }
 - (void)callHandler:(NSString *)method arguments:(NSArray *)args completionHandler:(void (^)(id))completion {
     if (!self.target) { if (completion) completion(WhiteLifecycleFailure(@"HostInvalid")); return; }
